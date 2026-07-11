@@ -18,6 +18,9 @@ class TriageRequest(BaseModel):
 
     complaint: str = Field(min_length=1, description="Free-text presenting complaint")
     vitals: Vitals = Field(default_factory=Vitals)
+    previous_vitals: Vitals | None = Field(
+        default=None, description="Optional earlier vitals snapshot for trend analysis"
+    )
     history: PatientHistory = Field(default_factory=PatientHistory)
 
     model_config = {"extra": "forbid"}
@@ -27,7 +30,7 @@ class TriageRequest(BaseModel):
 def triage(req: TriageRequest) -> Disposition:
     """Run the agent synchronously and return the full disposition."""
     try:
-        return run_triage_sync(req.complaint, req.vitals, req.history)
+        return run_triage_sync(req.complaint, req.vitals, req.history, req.previous_vitals)
     except Exception as exc:  # never leak a stack trace to the client
         raise HTTPException(
             status_code=502,
@@ -42,4 +45,6 @@ async def triage_stream(req: TriageRequest) -> EventSourceResponse:
     POST (not GET) so the intake payload rides in the body. Emits 'step' events
     as the loop runs, one 'disposition' event at the end, or an 'error' event.
     """
-    return EventSourceResponse(stream_triage(req.complaint, req.vitals, req.history))
+    return EventSourceResponse(
+        stream_triage(req.complaint, req.vitals, req.history, req.previous_vitals)
+    )

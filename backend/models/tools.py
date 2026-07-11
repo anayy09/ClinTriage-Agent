@@ -67,6 +67,54 @@ class RedFlagResult(BaseModel):
     )
 
 
+# --- news2_trend -------------------------------------------------------------
+
+
+class News2TrendResult(BaseModel):
+    """Change in NEWS2 between a previous and the current vitals snapshot.
+
+    Deterioration over time is often more informative than a single reading:
+    RCP guidance treats a rise of 2 or more points as grounds to escalate the
+    clinical response even when the absolute score stays modest. available is
+    False when the case carries no previous snapshot to compare against.
+    """
+
+    available: bool = Field(description="False when no previous vitals were provided")
+    previous_score: int | None = Field(default=None, ge=0, le=20)
+    current_score: int | None = Field(default=None, ge=0, le=20)
+    delta: int | None = Field(
+        default=None, description="current minus previous; positive means deterioration"
+    )
+    previous_band: News2RiskBand | None = Field(default=None)
+    current_band: News2RiskBand | None = Field(default=None)
+    worsening: bool = Field(
+        default=False,
+        description="True when the score rose by 2+ or the band escalated to high",
+    )
+    missing_parameters: list[str] = Field(
+        default_factory=list, description="Vitals absent from either snapshot"
+    )
+    note: str = Field(default="")
+
+
+# --- data_sanity -------------------------------------------------------------
+
+
+class DataSanityResult(BaseModel):
+    """Input-quality verdict computed deterministically at synthesis time.
+
+    insufficient_data means the core vitals are too incomplete to assess
+    physiologic stability; the disposition must abstain from a confident,
+    low-urgency answer and escalate for in-person review. implausible means at
+    least one recorded value looks like a unit confusion, probe error, or entry
+    error; a disposition built on it must never carry high confidence.
+    """
+
+    warnings: list[str] = Field(default_factory=list)
+    insufficient_data: bool = Field(default=False)
+    implausible: bool = Field(default=False)
+
+
 # --- drug_interaction ------------------------------------------------------
 
 

@@ -19,9 +19,11 @@ from backend.models.disposition import Citation, Disposition, ReasoningStep
 
 
 class TriageState(TypedDict, total=False):
-    # Case inputs (fixed for the run).
+    # Case inputs (fixed for the run). previous_vitals is an optional earlier
+    # snapshot enabling the NEWS2 trend tool and the deterioration floor.
     complaint: str
     vitals: Vitals
+    previous_vitals: Vitals | None
     history: PatientHistory
 
     # Running LLM conversation.

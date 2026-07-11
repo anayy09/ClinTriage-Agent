@@ -38,14 +38,24 @@ from backend.models.disposition import (
     ScoreSummary,
     acuity_label,
 )
-from backend.models.tools import RedFlagResult
-from backend.tools import redflag_detect
+from backend.models.tools import News2RiskBand, RedFlagResult
+from backend.tools import news2_trend, redflag_detect
+from backend.tools.sanity import data_sanity
 
 
-def format_case(complaint: str, vitals: Vitals, history: PatientHistory) -> str:
+def format_case(
+    complaint: str,
+    vitals: Vitals,
+    history: PatientHistory,
+    previous_vitals: Vitals | None = None,
+) -> str:
     """Human-readable case summary for the opening message to the LLM."""
     vit = {k: v for k, v in vitals.model_dump().items() if v is not None}
     vit_str = ", ".join(f"{k}={v}" for k, v in vit.items()) or "none recorded"
+    prev_str = None
+    if previous_vitals is not None:
+        prev = {k: v for k, v in previous_vitals.model_dump().items() if v is not None}
+        prev_str = ", ".join(f"{k}={v}" for k, v in prev.items()) or "none recorded"
     hist_bits = []
     if history.age is not None:
         hist_bits.append(f"age {history.age}")
@@ -56,22 +66,30 @@ def format_case(complaint: str, vitals: Vitals, history: PatientHistory) -> str:
     if history.current_meds:
         hist_bits.append("medications: " + ", ".join(history.current_meds))
     hist_str = "; ".join(hist_bits) or "none recorded"
+    prev_line = f"Previous vitals (earlier snapshot): {prev_str}\n" if prev_str else ""
     return (
         f"Presenting complaint: {complaint}\n"
         f"Vitals: {vit_str}\n"
+        f"{prev_line}"
         f"History: {hist_str}\n\n"
         "Triage this patient. Follow the required procedure and finalize with a disposition."
     )
 
 
-def initial_state(complaint: str, vitals: Vitals, history: PatientHistory) -> TriageState:
+def initial_state(
+    complaint: str,
+    vitals: Vitals,
+    history: PatientHistory,
+    previous_vitals: Vitals | None = None,
+) -> TriageState:
     return {
         "complaint": complaint,
         "vitals": vitals,
+        "previous_vitals": previous_vitals,
         "history": history,
         "messages": [
             SystemMessage(content=SYSTEM_PROMPT),
-            HumanMessage(content=format_case(complaint, vitals, history)),
+            HumanMessage(content=format_case(complaint, vitals, history, previous_vitals)),
         ],
         "tool_results": {},
         "fired_flags": [],
@@ -185,7 +203,14 @@ def tools_node(state: TriageState) -> dict[str, Any]:
         name = tc["name"]
         if name not in CLINICAL_TOOL_NAMES:
             continue  # finalize is handled by synthesize, not executed here
-        result = dispatch_tool(name, tc.get("args", {}), vitals, complaint, meds)
+        result = dispatch_tool(
+            name,
+            tc.get("args", {}),
+            vitals,
+            complaint,
+            meds,
+            state.get("previous_vitals"),
+        )
         result_dict = result.model_dump()
         tool_results[name] = result_dict
         tool_messages.append(
@@ -285,12 +310,30 @@ def synthesize_node(state: TriageState) -> dict[str, Any]:
 
     reasoned_acuity = _clamp_acuity(reasoned_acuity)
 
+    # Deterministic input-quality guard (Theme 1 adversarial robustness). Like
+    # the red-flag recompute above, it runs unconditionally so its effect never
+    # depends on the LLM. Insufficient core vitals mean the case cannot be
+    # confidently scored as low urgency: abstain by capping the acuity toward
+    # urgent and forcing low confidence (the round-up rule below then escalates).
+    # Implausible readings (unit confusion, contradictions) cap confidence below
+    # high and surface verification warnings on the escalation note.
+    sanity = data_sanity(vitals)
+    if sanity.insufficient_data:
+        reasoned_acuity = min(reasoned_acuity, 4)
+        confidence = Confidence.LOW
+    elif sanity.implausible and confidence == Confidence.HIGH:
+        confidence = Confidence.MEDIUM
+    if sanity.warnings:
+        warning_text = " ".join(sanity.warnings)
+        escalation = f"{escalation} {warning_text}".strip() if escalation else warning_text
+
     # The override: lower number = higher acuity. A fired flag pins the floor.
     final_acuity = reasoned_acuity
     override_applied = False
     if forced is not None and forced < reasoned_acuity:
         final_acuity = forced
         override_applied = True
+        label = None  # regenerate so the label matches the overridden acuity
 
     if override_applied:
         note = (
@@ -300,6 +343,20 @@ def synthesize_node(state: TriageState) -> dict[str, Any]:
         escalation = f"{escalation} {note}".strip() if escalation else note
         if confidence == Confidence.LOW:
             confidence = Confidence.MEDIUM
+
+    # Deterioration floor (serial vitals): a NEWS2 rise of 2+ between snapshots
+    # mandates an escalated response per RCP guidance. Enforced deterministically
+    # like the red-flag override; it can only raise urgency, never lower it.
+    previous_vitals = state.get("previous_vitals")
+    if previous_vitals is not None:
+        trend = news2_trend(previous_vitals, vitals)
+        if trend.worsening:
+            trend_floor = 2 if trend.current_band == News2RiskBand.HIGH else 3
+            if trend_floor < final_acuity:
+                final_acuity = trend_floor
+                label = None  # regenerate so the label matches the new acuity
+            trend_note = f"Deterioration: {trend.note}"
+            escalation = f"{escalation} {trend_note}".strip() if escalation else trend_note
 
     if hit_cap:
         cap_note = (
@@ -438,10 +495,11 @@ def run_triage(
     vitals: Vitals,
     history: PatientHistory,
     chat_model=None,
+    previous_vitals: Vitals | None = None,
 ) -> Disposition:
     """Run a full triage and return the Disposition (synchronous)."""
     app = build_graph(chat_model)
-    final = app.invoke(initial_state(complaint, vitals, history))
+    final = app.invoke(initial_state(complaint, vitals, history, previous_vitals))
     disposition = final["disposition"]
     assert disposition is not None  # synthesize always sets it
     return disposition

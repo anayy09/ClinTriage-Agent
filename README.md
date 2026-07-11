@@ -1,5 +1,7 @@
 # ClinTriage Agent
 
+[![ci](https://github.com/anayy09/ClinTriage-Agent/actions/workflows/ci.yml/badge.svg)](https://github.com/anayy09/ClinTriage-Agent/actions/workflows/ci.yml)
+
 A clinical intake-triage decision-support system built around a ReAct-style AI agent.
 A clinician enters a patient's presenting complaint plus available structured data
 (vitals, age, key history). The agent runs a think / act / observe reasoning loop,
@@ -46,13 +48,24 @@ FastAPI  POST /triage  ·  POST /triage/stream  ·  GET /health
         |
 Agent core (LangGraph)   ReAct loop: agent -> tools -> force_finalize -> synthesize
         |
-Tools:  news2_score  qsofa_score  redflag_detect  guideline_retrieve  drug_interaction
+Tools:  news2_score  news2_trend  qsofa_score  redflag_detect  guideline_retrieve  drug_interaction
                                                         |
                               RAG: endpoint embeddings + numpy cosine index
 ```
 
-The five tools, the disposition schema, and the safety rules are specified in
+The tools, the disposition schema, and the safety rules are specified in
 `docs/CLAUDE.md`. The agent internals and phased build plan are in `docs/AGENT.md`.
+`news2_trend` compares an optional previous vitals snapshot against the current
+one; a NEWS2 rise of 2+ points triggers a deterministic deterioration floor at
+synthesis time (RCP escalation guidance), in the same never-lower-only spirit as
+the red-flag override.
+
+Deterministic input hardening runs on every case: impossible values are rejected
+loudly with unit-aware messages (a Fahrenheit-looking temperature suggests its
+Celsius equivalent), implausible readings (probe/entry contradictions, extreme
+values) cap confidence below high and surface verification warnings, and a case
+whose core vitals are mostly missing abstains: it escalates for in-person review
+instead of guessing a low acuity.
 
 ## Tech stack
 
@@ -156,16 +169,50 @@ cd frontend && npm run lint
 ```
 
 The scoring tools and the red-flag override are covered by known-answer and boundary
-tests. The override test proves the LLM cannot downgrade a fired red flag.
+tests. The override test proves the LLM cannot downgrade a fired red flag. The suite
+also covers adversarial inputs (unit confusion, contradictory and out-of-range
+vitals, missing-data abstention), the NEWS2 trend floor, the benchmark dataset's
+labeling invariants, and the metrics and faithfulness-audit modules.
+
+CI (`.github/workflows/ci.yml`) runs the linters and the hermetic suite on every
+push and PR, then, when LLM endpoint secrets are configured, runs the full labeled
+benchmark and **fails the build on any under-triage** (plus an over-triage budget).
 
 ## Evaluation
 
-Ten synthetic vignettes run end to end with **zero under-triages**. See the eval
-table in `docs/PROGRESS.md`. Reproduce with:
+The system ships with a committed, reproducible **labeled benchmark** of 210
+synthetic adult ED presentations (30 clinical archetypes across ESI 1-5, with
+age / sex / complaint-category strata). Ground truth is authored from the ESI
+level definitions, never from the system's own tools, and a consistency test
+enforces that (`benchmark/README.md` has the full methodology).
+
+Latest run (`gpt-oss-120b`, full report at [`benchmark/report.md`](benchmark/report.md)):
+
+| Metric | Value |
+|--------|-------|
+| Clinically significant under-triage (expected 1-3) | **0 / 210** |
+| Boundary under-triage (4 -> 5) | 0 / 210 |
+| High-acuity sensitivity (expected 1-2 triaged 1-2) | **100%** (98 cases) |
+| Over-triage rate (safe direction) | 15.7% |
+| Exact accuracy | 84.3% |
+| Within-one accuracy | 100% |
+| Confidence calibration (ECE) | 0.062 |
+| Faithfulness violations (uncited score / flag / citation) | 0 |
+
+Under-triage is reported in two tiers: expected 1-3 misses (someone who should
+not wait sent into a waiting stream) must be zero and the CI gate enforces it;
+4 -> 5 misses are a resource distinction and get a small budget. Every expected
+1-2 case was triaged 1-2, and no high-acuity case ever landed at 3 or lower.
+
+Reproduce:
 
 ```bash
-python -m scripts.eval
+python -m scripts.gen_benchmark        # regenerate the dataset (deterministic)
+python -m scripts.benchmark            # run all 210 cases, write report + metrics
+python -m scripts.benchmark --gate --max-boundary-under-triage 0.02   # CI mode
 ```
+
+The older 10-vignette smoke eval is still available via `python -m scripts.eval`.
 
 ## Disclaimer
 

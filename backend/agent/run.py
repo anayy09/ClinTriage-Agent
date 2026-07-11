@@ -14,12 +14,14 @@ from backend.agent.graph import run_triage
 from backend.models.clinical import PatientHistory, Vitals
 
 
-def load_vignette(path: str | Path) -> tuple[str, Vitals, PatientHistory]:
+def load_vignette(path: str | Path) -> tuple[str, Vitals, PatientHistory, Vitals | None]:
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     complaint = data["complaint"]
     vitals = Vitals(**data.get("vitals", {}))
     history = PatientHistory(**data.get("history", {}))
-    return complaint, vitals, history
+    previous = data.get("previous_vitals")
+    previous_vitals = Vitals(**previous) if previous is not None else None
+    return complaint, vitals, history, previous_vitals
 
 
 def main() -> None:
@@ -31,8 +33,8 @@ def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    complaint, vitals, history = load_vignette(args.vignette)
-    disposition = run_triage(complaint, vitals, history)
+    complaint, vitals, history, previous_vitals = load_vignette(args.vignette)
+    disposition = run_triage(complaint, vitals, history, previous_vitals=previous_vitals)
     print(disposition.model_dump_json(indent=2))
 
 
