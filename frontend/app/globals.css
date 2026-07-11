@@ -1,0 +1,134 @@
+@import "tailwindcss";
+
+/*
+  ClinTriage design system: a clinical instrument.
+  Near-achromatic ink on paper, neutrals tinted toward the accent hue (275).
+  The only saturated color is the acuity scale, which carries clinical meaning.
+  All color in OKLCH. See DESIGN.md.
+*/
+@theme {
+  /* Neutrals, tinted toward hue 275 */
+  --color-paper: oklch(97.2% 0.004 275);
+  --color-surface: oklch(99% 0.003 275);
+  --color-sunken: oklch(96.3% 0.005 275);
+  --color-hairline: oklch(90.5% 0.006 275);
+  --color-hairline-strong: oklch(84% 0.008 275);
+  --color-ink: oklch(24% 0.021 275);
+  --color-ink-2: oklch(43% 0.018 275);
+  --color-ink-3: oklch(58% 0.013 275);
+
+  /* Interactive accent, used sparingly (<=10%) */
+  --color-accent: oklch(48% 0.15 275);
+  --color-accent-hover: oklch(42% 0.16 275);
+  --color-accent-wash: oklch(95% 0.03 275);
+  --color-on-accent: oklch(99% 0.004 275);
+
+  --font-sans:
+    system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", "JetBrains Mono", "Menlo", "Consolas",
+    "Liberation Mono", monospace;
+
+  /* Fixed rem type scale, ratio ~1.2 */
+  --text-2xs: 0.6875rem; /* 11 */
+  --text-xs: 0.75rem; /* 12 */
+  --text-sm: 0.8125rem; /* 13 */
+  --text-base: 0.875rem; /* 14 */
+  --text-lg: 1rem; /* 16 */
+  --text-xl: 1.1875rem; /* 19 */
+  --text-2xl: 1.5rem; /* 24 */
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--color-accent-wash);
+  color: var(--color-accent-hover);
+}
+
+/* Visible, accessible focus. Accent ring, never removed. */
+*:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* Slim, instrument-like scrollbar for scrolling columns. */
+.scroll-slim {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-hairline-strong) transparent;
+}
+.scroll-slim::-webkit-scrollbar {
+  width: 7px;
+}
+.scroll-slim::-webkit-scrollbar-thumb {
+  background: var(--color-hairline-strong);
+  border-radius: 999px;
+}
+.scroll-slim::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Trace steps reveal as they stream in. */
+@keyframes stepIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-step-in {
+  animation: stepIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* A working indicator: a soft traveling pulse, not a spinner. */
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.animate-breathe {
+  animation: breathe 1.3s ease-in-out infinite;
+}
+
+/* Blinking caret for the live "thinking" line. */
+@keyframes blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+.animate-caret {
+  animation: blink 1s step-end infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-step-in,
+  .animate-breathe,
+  .animate-caret {
+    animation: none;
+  }
+}
