@@ -17,6 +17,7 @@ from backend.tools import (
     drug_interaction,
     guideline_retrieve,
     news2_score,
+    news2_trend,
     qsofa_score,
     redflag_detect,
 )
@@ -24,6 +25,7 @@ from backend.tools import (
 # Names of tools the LLM may call that are executed by the tools node.
 CLINICAL_TOOL_NAMES = {
     "news2_score",
+    "news2_trend",
     "qsofa_score",
     "redflag_detect",
     "guideline_retrieve",
@@ -39,6 +41,16 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         "function": {
             "name": "news2_score",
             "description": "Compute the NEWS2 early-warning score from the case vitals.",
+            "parameters": _EMPTY_PARAMS,
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "news2_trend",
+            "description": "Compare NEWS2 between the previous and current vitals "
+            "snapshots to detect deterioration. Useful only when the case "
+            "includes a previous vitals set.",
             "parameters": _EMPTY_PARAMS,
         },
     },
@@ -117,10 +129,19 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
 ]
 
 
-def dispatch_tool(name: str, args: dict[str, Any], vitals: Vitals, complaint: str, meds: list[str]):
+def dispatch_tool(
+    name: str,
+    args: dict[str, Any],
+    vitals: Vitals,
+    complaint: str,
+    meds: list[str],
+    previous_vitals: Vitals | None = None,
+):
     """Execute a clinical tool, injecting case data for the vitals-based tools."""
     if name == "news2_score":
         return news2_score(vitals)
+    if name == "news2_trend":
+        return news2_trend(previous_vitals, vitals)
     if name == "qsofa_score":
         return qsofa_score(vitals)
     if name == "redflag_detect":

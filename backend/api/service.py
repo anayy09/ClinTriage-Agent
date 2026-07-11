@@ -24,8 +24,13 @@ def get_graph():
     return build_graph()
 
 
-def run_triage_sync(complaint: str, vitals: Vitals, history: PatientHistory) -> Disposition:
-    final = get_graph().invoke(initial_state(complaint, vitals, history))
+def run_triage_sync(
+    complaint: str,
+    vitals: Vitals,
+    history: PatientHistory,
+    previous_vitals: Vitals | None = None,
+) -> Disposition:
+    final = get_graph().invoke(initial_state(complaint, vitals, history, previous_vitals))
     disposition = final["disposition"]
     assert disposition is not None
     return disposition
@@ -35,7 +40,10 @@ _DONE = object()
 
 
 async def stream_triage(
-    complaint: str, vitals: Vitals, history: PatientHistory
+    complaint: str,
+    vitals: Vitals,
+    history: PatientHistory,
+    previous_vitals: Vitals | None = None,
 ) -> AsyncIterator[dict[str, str]]:
     """Yield SSE events (step, disposition, error) as the graph runs.
 
@@ -49,7 +57,7 @@ async def stream_triage(
 
     def worker() -> None:
         try:
-            state = initial_state(complaint, vitals, history)
+            state = initial_state(complaint, vitals, history, previous_vitals)
             for chunk in get_graph().stream(state, stream_mode="updates"):
                 loop.call_soon_threadsafe(queue.put_nowait, chunk)
         except Exception as exc:  # surfaced to the client as a structured error event
