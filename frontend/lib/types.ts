@@ -22,6 +22,9 @@ export interface PatientHistory {
 export interface TriageRequest {
   complaint: string;
   vitals?: Vitals;
+  // Optional earlier vitals snapshot. When present the agent computes the NEWS2
+  // trend; a deterioration of 2+ points pins a higher acuity floor.
+  previous_vitals?: Vitals | null;
   history?: PatientHistory;
 }
 

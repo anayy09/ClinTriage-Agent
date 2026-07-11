@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Consciousness, PatientHistory, TriageRequest } from "@/lib/types";
+import type { Consciousness, PatientHistory, TriageRequest, Vitals } from "@/lib/types";
 import { VIGNETTES, type SampleVignette } from "@/lib/vignettes";
 import { PanelHeader } from "./TracePanel";
 
@@ -47,6 +47,32 @@ export function IntakePanel({
   const [meds, setMeds] = useState("");
   const [comorb, setComorb] = useState("");
 
+  // Optional earlier vitals snapshot (drives the NEWS2 trend). Collapsed by
+  // default so the common single-snapshot case stays uncluttered.
+  const [showPrev, setShowPrev] = useState(false);
+  const [pRr, setPRr] = useState("");
+  const [pSpo2, setPSpo2] = useState("");
+  const [pTemp, setPTemp] = useState("");
+  const [pSbp, setPSbp] = useState("");
+  const [pHr, setPHr] = useState("");
+  const [pOxygen, setPOxygen] = useState<OxygenState>("unknown");
+  const [pConsciousness, setPConsciousness] = useState<Consciousness | "">("");
+
+  const previousVitals = (): Vitals | null => {
+    const v: Vitals = {
+      respiratory_rate: toNum(pRr) ?? null,
+      spo2: toNum(pSpo2) ?? null,
+      temperature: toNum(pTemp) ?? null,
+      systolic_bp: toNum(pSbp) ?? null,
+      heart_rate: toNum(pHr) ?? null,
+      on_oxygen: pOxygen === "unknown" ? null : pOxygen === "o2",
+      consciousness: pConsciousness || null,
+    };
+    // Only send a snapshot the clinician actually filled in.
+    const hasAny = Object.values(v).some((x) => x !== null);
+    return hasAny ? v : null;
+  };
+
   const loadVignette = (v: SampleVignette) => {
     setComplaint(v.complaint);
     const vit = v.vitals ?? {};
@@ -62,6 +88,15 @@ export function IntakePanel({
     setSex(h.sex ?? "");
     setMeds((h.current_meds ?? []).join(", "));
     setComorb((h.comorbidities ?? []).join(", "));
+    // Samples are single-snapshot; clear any previous-vitals entry.
+    setShowPrev(false);
+    setPRr("");
+    setPSpo2("");
+    setPTemp("");
+    setPSbp("");
+    setPHr("");
+    setPOxygen("unknown");
+    setPConsciousness("");
   };
 
   const submit = (e: React.FormEvent) => {
@@ -78,6 +113,7 @@ export function IntakePanel({
         on_oxygen: oxygen === "unknown" ? null : oxygen === "o2",
         consciousness: consciousness || null,
       },
+      previous_vitals: showPrev ? previousVitals() : null,
       history: {
         age: toNum(age) ?? null,
         sex: (sex || null) as PatientHistory["sex"],
@@ -146,6 +182,64 @@ export function IntakePanel({
               { value: "o2", label: "On oxygen" },
             ]}
           />
+        </div>
+
+        <div className="mb-6">
+          <button
+            type="button"
+            onClick={() => setShowPrev((s) => !s)}
+            aria-expanded={showPrev}
+            className="lift flex w-full items-center justify-between rounded-xl border border-hairline bg-glass-strong px-3.5 py-2.5 text-left hover:border-accent"
+          >
+            <span>
+              <span className="block text-xs font-medium text-ink-2">Previous vitals</span>
+              <span className="block text-2xs text-ink-3">
+                optional · enables NEWS2 trend detection
+              </span>
+            </span>
+            <span
+              className={`font-mono text-sm text-ink-3 transition-transform ${
+                showPrev ? "rotate-45" : ""
+              }`}
+              aria-hidden
+            >
+              +
+            </span>
+          </button>
+
+          {showPrev && (
+            <div className="mt-3">
+              <p className="mb-2.5 text-2xs leading-relaxed text-ink-3">
+                An earlier reading from this presentation. A NEWS2 rise of 2 or more points
+                pins a higher acuity floor.
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <NumField label="Resp. rate" unit="/min" value={pRr} onChange={setPRr} />
+                <NumField label="SpO2" unit="%" value={pSpo2} onChange={setPSpo2} />
+                <NumField label="Temp" unit="°C" value={pTemp} onChange={setPTemp} step="0.1" />
+                <NumField label="Systolic BP" unit="mmHg" value={pSbp} onChange={setPSbp} />
+                <NumField label="Heart rate" unit="/min" value={pHr} onChange={setPHr} />
+                <SelectField
+                  label="Consciousness"
+                  value={pConsciousness}
+                  onChange={(v) => setPConsciousness(v as Consciousness | "")}
+                  options={[{ value: "", label: "Not recorded" }, ...CONSCIOUSNESS_OPTIONS]}
+                />
+              </div>
+              <div className="mt-3">
+                <FieldLabel>Supplemental oxygen (previous)</FieldLabel>
+                <Segmented
+                  value={pOxygen}
+                  onChange={setPOxygen}
+                  options={[
+                    { value: "unknown", label: "Unknown" },
+                    { value: "air", label: "On air" },
+                    { value: "o2", label: "On oxygen" },
+                  ]}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         <SectionLabel>History</SectionLabel>

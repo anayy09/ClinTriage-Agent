@@ -10,6 +10,35 @@ export interface StreamHandlers {
 }
 
 /**
+ * Turn a failed response into a clinician-readable message. A 422 from the API
+ * carries FastAPI validation detail (e.g. the unit-aware temperature rejection
+ * that names the Celsius equivalent), which is far more useful than the status.
+ */
+async function describeError(resp: Response): Promise<string> {
+  try {
+    const body = (await resp.json()) as {
+      detail?: string | { msg?: string; loc?: (string | number)[] }[];
+    };
+    const detail = body?.detail;
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail) && detail.length > 0) {
+      return detail
+        .map((d) => {
+          // Drop Pydantic's "Value error, " prefix and the request-body path.
+          const msg = (d.msg ?? "Invalid input").replace(/^Value error,\s*/i, "");
+          const field = d.loc?.filter((p) => p !== "body").join(" · ");
+          return field ? `${field}: ${msg}` : msg;
+        })
+        .join("; ");
+    }
+  } catch {
+    // Non-JSON body: fall through to the generic message.
+  }
+  if (resp.status === 422) return "Check the entered values: one or more are out of range.";
+  return `Triage request failed (HTTP ${resp.status}).`;
+}
+
+/**
  * Stream a triage run over SSE. Parses the text/event-stream body from a POST
  * (a browser EventSource cannot send the intake body, so we read the stream
  * manually). Resolves when the stream closes.
@@ -33,7 +62,7 @@ export async function streamTriage(
   }
 
   if (!resp.ok || !resp.body) {
-    handlers.onError(`Triage request failed (HTTP ${resp.status}).`);
+    handlers.onError(await describeError(resp));
     return;
   }
 
