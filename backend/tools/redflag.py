@@ -91,6 +91,21 @@ _KEYWORD_RULES: list[tuple[str, tuple[str, ...], int]] = [
 ]
 
 
+# Compound keyword rules: (message, primary keywords, secondary keywords,
+# forced acuity). Fires only when the complaint contains at least one keyword
+# from EACH group. Used for high-risk patterns defined by a conjunction, where
+# either term alone is unremarkable (a diabetic, someone vomiting) but the
+# combination is a recognized do-not-wait presentation.
+_COMPOUND_KEYWORD_RULES: list[tuple[str, tuple[str, ...], tuple[str, ...], int]] = [
+    (
+        "Possible DKA pattern (diabetes with vomiting / abnormal breathing / " "ketosis signs)",
+        ("diabet", "insulin"),
+        ("vomit", "nausea", "fruity", "ketone", "breathing", "thirst"),
+        2,
+    ),
+]
+
+
 def redflag_detect(vitals: Vitals, complaint: str) -> RedFlagResult:
     """Fire red-flag rules over vitals and complaint text; return flags + acuity floor."""
     fired: list[str] = []
@@ -104,6 +119,11 @@ def redflag_detect(vitals: Vitals, complaint: str) -> RedFlagResult:
     text = (complaint or "").lower()
     for message, keywords, acuity in _KEYWORD_RULES:
         if any(kw in text for kw in keywords):
+            fired.append(message)
+            acuities.append(acuity)
+
+    for message, primary, secondary, acuity in _COMPOUND_KEYWORD_RULES:
+        if any(kw in text for kw in primary) and any(kw in text for kw in secondary):
             fired.append(message)
             acuities.append(acuity)
 

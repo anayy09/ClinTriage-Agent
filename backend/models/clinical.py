@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ConsciousnessLevel(StrEnum):
@@ -45,7 +45,7 @@ class Vitals(BaseModel):
     on_oxygen: bool | None = Field(
         default=None, description="True if receiving any supplemental oxygen"
     )
-    temperature: float | None = Field(default=None, ge=25.0, le=45.0, description="Degrees Celsius")
+    temperature: float | None = Field(default=None, description="Degrees Celsius")
     systolic_bp: int | None = Field(
         default=None, ge=0, le=300, description="Systolic blood pressure, mmHg"
     )
@@ -57,6 +57,25 @@ class Vitals(BaseModel):
     )
 
     model_config = {"extra": "forbid"}
+
+    @field_validator("temperature")
+    @classmethod
+    def _temperature_in_celsius(cls, value: float | None) -> float | None:
+        """Reject out-of-range temperatures with a unit-aware message.
+
+        A body temperature entered in Fahrenheit (roughly 77-113 in that unit)
+        would silently score as fatal hyperthermia if accepted as Celsius, so
+        the rejection names the likely mistake instead of a bare bound error.
+        """
+        if value is None or 25.0 <= value <= 45.0:
+            return value
+        if 77.0 <= value <= 113.0:
+            celsius = round((value - 32) * 5 / 9, 1)
+            raise ValueError(
+                f"temperature {value} looks like degrees Fahrenheit; "
+                f"enter degrees Celsius (equivalent: {celsius} C)"
+            )
+        raise ValueError("temperature must be between 25.0 and 45.0 degrees Celsius")
 
 
 class PatientHistory(BaseModel):

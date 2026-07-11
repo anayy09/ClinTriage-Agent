@@ -246,6 +246,34 @@ def test_redflag_combines_vitals_and_keywords():
     assert len(r.fired_flags) == 2
 
 
+@pytest.mark.parametrize(
+    "complaint",
+    [
+        "type 1 diabetic vomiting since yesterday, breathing deep and fast",
+        "insulin ran out three days ago, nauseated with deep sighing breathing",
+        "diabetic with a fruity smell on the breath, very thirsty",
+    ],
+)
+def test_redflag_compound_dka_pattern_fires(complaint):
+    """Diabetes context plus vomiting / abnormal breathing / ketosis signs is a
+    do-not-wait pattern: floor 2 without depending on LLM judgment."""
+    r = redflag_detect(Vitals(), complaint)
+    assert any("DKA" in f for f in r.fired_flags)
+    assert r.forced_acuity == 2
+
+
+@pytest.mark.parametrize(
+    "complaint",
+    [
+        "type 2 diabetic requesting a metformin refill",  # diabetes alone
+        "vomiting after a takeaway meal last night",  # secondary term alone
+    ],
+)
+def test_redflag_compound_dka_needs_both_terms(complaint):
+    r = redflag_detect(Vitals(), complaint)
+    assert not any("DKA" in f for f in r.fired_flags)
+
+
 # --------------------------------------------------------------------------
 # drug_interaction
 # --------------------------------------------------------------------------
