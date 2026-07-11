@@ -1,0 +1,139 @@
+# ClinTriage Agent
+
+A clinical intake-triage decision-support system built around a ReAct-style AI agent.
+A clinician enters a patient's presenting complaint plus available structured data
+(vitals, age, key history). The agent runs a think / act / observe reasoning loop,
+calls a fixed set of clinical tools, and returns a structured triage disposition:
+an acuity level, the full reasoning trace, detected red flags, computed early-warning
+scores, and cited guidelines.
+
+> **This is a research and education artifact, not a certified medical device.**
+> It is decision support, not diagnosis. It never states a definitive diagnosis,
+> never prescribes, never orders, and never writes to any record. Under-triage is
+> treated as the dangerous failure mode: when uncertain, it escalates and rounds
+> acuity up. All development uses synthetic and public data only.
+
+## Why it is built this way
+
+- **Deterministic tools are the source of truth.** NEWS2, qSOFA, and the red-flag
+  rules are pure Python with known-answer tests. The LLM orchestrates and explains;
+  it never does the clinical arithmetic or recalls guideline text from memory.
+- **The red-flag override is absolute.** A fired red flag (critical vitals band or a
+  complaint keyword such as chest pain, stroke, anaphylaxis) pins the disposition to
+  a high-acuity floor. This is enforced deterministically at synthesis time, so it
+  holds even if the LLM never called the tool or argued for a lower acuity.
+- **Every clinical claim is cited** to a tool result or a retrieved guideline chunk.
+
+## Architecture
+
+```
+Frontend (Next.js 16, React, Tailwind)          three-zone clinical UI
+  intake  |  live reasoning trace (SSE)  |  disposition card + citations
+        |  HTTP + Server-Sent Events
+FastAPI  POST /triage  ·  POST /triage/stream  ·  GET /health
+        |
+Agent core (LangGraph)   ReAct loop: agent -> tools -> force_finalize -> synthesize
+        |
+Tools:  news2_score  qsofa_score  redflag_detect  guideline_retrieve  drug_interaction
+                                                        |
+                              RAG: endpoint embeddings + numpy cosine index
+```
+
+The five tools, the disposition schema, and the safety rules are specified in
+`docs/CLAUDE.md`. The agent internals and phased build plan are in `docs/AGENT.md`.
+
+## Tech stack
+
+- **Backend / agent:** Python 3.11+, LangGraph + LangChain, FastAPI + Uvicorn,
+  Pydantic v2, sse-starlette. RAG uses embeddings from an OpenAI-compatible endpoint
+  and a lightweight numpy vector index (no torch, no external vector DB).
+- **LLM:** provider-agnostic behind one client, speaking the OpenAI-compatible
+  protocol. Configure the endpoint via environment variables so it can point at a
+  hosted API or a self-hosted / HPC-served model without code changes.
+- **Frontend:** Next.js (App Router), TypeScript, Tailwind CSS v4.
+
+## Run it locally
+
+Prerequisites: Python 3.11+ and Node 20+.
+
+### 1. Backend
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate    |    POSIX: source .venv/bin/activate
+pip install -r requirements.txt
+
+cp .env.example .env        # then set MODEL_API_BASE_URL, MODEL_API_KEY, LLM_MODEL
+
+python -m backend.rag.ingest                # build the guideline index (one time)
+uvicorn backend.api.main:app --reload       # http://localhost:8000
+```
+
+Smoke-test the API:
+
+```bash
+curl http://localhost:8000/health                                  # {"status":"ok"}
+python -m backend.agent.run --vignette data/vignettes/sepsis_01.json
+```
+
+### 2. Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev                 # http://localhost:3000
+```
+
+The frontend reads `NEXT_PUBLIC_API_BASE_URL` (default `http://localhost:8000`).
+
+## Run with Docker
+
+```bash
+docker compose up --build
+# frontend -> http://localhost:3000     api -> http://localhost:8000
+```
+
+The api container builds the guideline index on first boot and persists it in the
+`./data` volume. A populated `.env` is required.
+
+## Configuration
+
+All configuration is environment-driven; see `.env.example`. Key variables:
+
+| Variable | Purpose |
+|----------|---------|
+| `MODEL_API_BASE_URL` | OpenAI-compatible endpoint base URL (required) |
+| `MODEL_API_KEY` | API key for that endpoint (required, never commit) |
+| `LLM_MODEL` | Chat model name (must support tool-calling) |
+| `EMBEDDING_MODEL` | Embedding model name served by the endpoint |
+| `CHROMA_PATH` | Directory for the persisted vector index |
+| `API_CORS_ORIGIN` | Allowed frontend origin |
+| `AGENT_MAX_ITERATIONS` | Hard cap on the ReAct loop (default 8) |
+
+## Tests
+
+```bash
+pytest                      # backend: tools, models, RAG, agent, API (hermetic)
+RUN_LIVE_TESTS=1 pytest     # also exercise the live embedding endpoint
+cd frontend && npm run lint
+```
+
+The scoring tools and the red-flag override are covered by known-answer and boundary
+tests. The override test proves the LLM cannot downgrade a fired red flag.
+
+## Evaluation
+
+Ten synthetic vignettes run end to end with **zero under-triages**. See the eval
+table in `docs/PROGRESS.md`. Reproduce with:
+
+```bash
+python -m scripts.eval
+```
+
+## Disclaimer
+
+ClinTriage Agent is a research and education artifact. It is not a certified medical
+device, has not been clinically validated, and must not be used to make real patient
+care decisions. The guideline corpus consists of short original summaries of publicly
+available clinical guidance and is not a substitute for the source documents or for a
+qualified clinician's judgment.
