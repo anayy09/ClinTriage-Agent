@@ -1,0 +1,35 @@
+# Full stack: FastAPI agent backend + Next.js frontend.
+# The vector store is an embedded numpy index (no separate DB service); it is
+# built into ./data/index on the api container's first boot and persisted via
+# the data volume.
+#
+#   docker compose up --build
+#   frontend -> http://localhost:3000     api -> http://localhost:8000
+#
+# Requires a .env with MODEL_API_BASE_URL and MODEL_API_KEY (see .env.example).
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file: .env
+    environment:
+      CHROMA_PATH: ./data/index
+      API_CORS_ORIGIN: http://localhost:3000
+    ports:
+      - "8000:8000"
+    volumes:
+      # Persist the built index and expose the committed guidelines/vignettes.
+      - ./data:/app/data
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
