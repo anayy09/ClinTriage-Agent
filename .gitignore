@@ -1,0 +1,29 @@
+# Secrets
+.env
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Vector store / local data artifacts (rebuild with: python -m backend.rag.ingest)
+data/index/
+data/chroma/
+
+# Node / Next.js (Phase 6)
+node_modules/
+frontend/.next/
+frontend/out/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# docs and skills
+docs/
+.claude/

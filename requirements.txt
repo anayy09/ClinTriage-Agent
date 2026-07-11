@@ -1,0 +1,28 @@
+# Backend runtime + dev dependencies.
+
+# API
+fastapi
+uvicorn[standard]
+sse-starlette
+
+# Typed models + config
+pydantic>=2
+pydantic-settings
+
+# LLM / HTTP client (provider-agnostic, OpenAI-compatible)
+httpx
+
+# RAG. Embeddings come from the OpenAI-compatible endpoint (httpx), and the
+# vector index is a lightweight numpy store, so neither chromadb nor
+# sentence-transformers / torch is required.
+numpy
+
+# Graph orchestration + OpenAI-compatible chat model.
+langgraph
+langchain-core
+langchain-openai
+
+# Dev / test / lint
+pytest
+ruff
+black
