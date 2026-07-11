@@ -7,6 +7,8 @@ calls a fixed set of clinical tools, and returns a structured triage disposition
 an acuity level, the full reasoning trace, detected red flags, computed early-warning
 scores, and cited guidelines.
 
+**▶ Live demo: [clin-triage-agent.vercel.app](https://clin-triage-agent.vercel.app)** — frontend on Vercel, API on Render. (Free tier: the first request may cold-start.)
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-dark.png">
@@ -108,10 +110,10 @@ The api container builds the guideline index on first boot and persists it in th
 
 ## Deployment (free tier)
 
-The frontend and backend deploy separately: the browser calls the API directly, so
-they only need each other's URL (via env vars) and a matching CORS origin. A fully
-free split is **frontend on Vercel + backend on Render**, reusing any
-OpenAI-compatible LLM key.
+This project is deployed on free tiers — **frontend on [Vercel](https://clin-triage-agent.vercel.app),
+backend API on [Render](https://clintriage-api.onrender.com)** — reusing an
+OpenAI-compatible LLM key. The two deploy separately: the browser calls the API
+directly, so they only need each other's URL (via env vars) and a matching CORS origin.
 
 **1 — Backend on Render.** A [`render.yaml`](render.yaml) blueprint is included:
 _New → Blueprint → pick this repo_, then set the secret env vars
