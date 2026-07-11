@@ -1,0 +1,50 @@
+"""FastAPI application entry point.
+
+Exposes /health, POST /triage (sync disposition), and POST /triage/stream (SSE
+reasoning trace). All request/response bodies are typed; errors are structured.
+"""
+
+from __future__ import annotations
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+from backend.api.routes import router as triage_router
+from backend.config import get_settings
+
+app = FastAPI(
+    title="ClinTriage Agent API",
+    version="0.1.0",
+    description="Clinical intake-triage decision support. Research artifact, not a medical device.",
+)
+
+# CORS for the Next.js frontend origin (Phase 6). Settings load here, which
+# also surfaces any missing required env var at startup.
+_settings = get_settings()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[_settings.api_cors_origin],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    # Never return a raw stack trace to the client.
+    return JSONResponse(status_code=500, content={"detail": "Internal server error."})
+
+
+class HealthResponse(BaseModel):
+    status: str
+
+
+@app.get("/health", response_model=HealthResponse)
+def health() -> HealthResponse:
+    return HealthResponse(status="ok")
+
+
+app.include_router(triage_router)
