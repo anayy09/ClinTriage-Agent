@@ -1,0 +1,40 @@
+"""CLI: run the triage agent over a vignette JSON and print the disposition.
+
+python -m backend.agent.run --vignette data/vignettes/sepsis_01.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from backend.agent.graph import run_triage
+from backend.models.clinical import PatientHistory, Vitals
+
+
+def load_vignette(path: str | Path) -> tuple[str, Vitals, PatientHistory]:
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    complaint = data["complaint"]
+    vitals = Vitals(**data.get("vitals", {}))
+    history = PatientHistory(**data.get("history", {}))
+    return complaint, vitals, history
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run ClinTriage over a vignette.")
+    parser.add_argument("--vignette", required=True, help="Path to a vignette JSON file")
+    args = parser.parse_args()
+
+    # The model may emit non-cp1252 characters; force UTF-8 on the console.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    complaint, vitals, history = load_vignette(args.vignette)
+    disposition = run_triage(complaint, vitals, history)
+    print(disposition.model_dump_json(indent=2))
+
+
+if __name__ == "__main__":
+    main()
