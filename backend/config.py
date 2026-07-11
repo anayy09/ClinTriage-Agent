@@ -38,8 +38,16 @@ class Settings(BaseSettings):
     # (substitution logged in PROGRESS.md).
     chroma_path: str = Field(default="./data/index")
 
-    # API.
+    # API. Comma-separated list of allowed browser origins (the frontend calls
+    # the API directly, so CORS must name every deployed frontend URL). An
+    # optional regex covers ephemeral origins such as Vercel preview deploys,
+    # e.g. API_CORS_ORIGIN_REGEX=https://.*\.vercel\.app
     api_cors_origin: str = Field(default="http://localhost:3000")
+    api_cors_origin_regex: str | None = Field(default=None)
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [o.strip() for o in self.api_cors_origin.split(",") if o.strip()]
 
     # Agent loop. Hard iteration cap from AGENT.md A.4.
     agent_max_iterations: int = Field(default=8, ge=1)

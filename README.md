@@ -106,6 +106,30 @@ docker compose up --build
 The api container builds the guideline index on first boot and persists it in the
 `./data` volume. A populated `.env` is required.
 
+## Deployment (free tier)
+
+The frontend and backend deploy separately: the browser calls the API directly, so
+they only need each other's URL (via env vars) and a matching CORS origin. A fully
+free split is **frontend on Vercel + backend on Render**, reusing any
+OpenAI-compatible LLM key.
+
+**1 — Backend on Render.** A [`render.yaml`](render.yaml) blueprint is included:
+_New → Blueprint → pick this repo_, then set the secret env vars
+(`MODEL_API_BASE_URL`, `MODEL_API_KEY`, `EMBEDDING_MODEL`). It installs
+`requirements.txt`, builds the guideline index, and serves on `$PORT`. Note the URL,
+e.g. `https://clintriage-api.onrender.com`, and check `…/health`.
+
+**2 — Frontend on Vercel.** Import the repo with **Root Directory: `frontend`** and set
+`NEXT_PUBLIC_API_BASE_URL` to the Render URL. Deploy → e.g. `https://clintriage.vercel.app`.
+
+**3 — Close the CORS loop.** Set `API_CORS_ORIGIN` on Render to the Vercel URL and
+redeploy. To allow preview deploys too, set `API_CORS_ORIGIN_REGEX=https://.*\.vercel\.app`.
+
+Notes: the LLM key is required to boot (no defaults); if the embeddings endpoint is
+unreachable the app still runs with empty retrieval. Render's free tier sleeps after
+~15 min idle, so the first request has a cold start. Any Docker host (Fly.io, Hugging
+Face Spaces) also works — the backend now binds `$PORT`, falling back to 8000.
+
 ## Configuration
 
 All configuration is environment-driven; see `.env.example`. Key variables:
@@ -117,7 +141,8 @@ All configuration is environment-driven; see `.env.example`. Key variables:
 | `LLM_MODEL` | Chat model name (must support tool-calling) |
 | `EMBEDDING_MODEL` | Embedding model name served by the endpoint |
 | `CHROMA_PATH` | Directory for the persisted vector index |
-| `API_CORS_ORIGIN` | Allowed frontend origin |
+| `API_CORS_ORIGIN` | Allowed frontend origin(s), comma-separated |
+| `API_CORS_ORIGIN_REGEX` | Optional regex for ephemeral origins (e.g. Vercel previews) |
 | `AGENT_MAX_ITERATIONS` | Hard cap on the ReAct loop (default 8) |
 
 ## Tests

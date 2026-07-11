@@ -1,0 +1,39 @@
+# Render blueprint for the ClinTriage backend API (free tier).
+# Deploy: Render Dashboard -> New -> Blueprint -> pick this repo, then fill in
+# the secret env vars marked `sync: false`. The frontend deploys separately on
+# Vercel (root directory: frontend); see the Deployment section of the README.
+services:
+  - type: web
+    name: clintriage-api
+    runtime: python
+    plan: free
+    rootDir: .
+    # On boot: build the guideline vector index (tolerated to fail if the
+    # embedding endpoint is unreachable), then serve on the port Render assigns.
+    buildCommand: pip install -r requirements.txt
+    startCommand: sh -c 'python -m backend.rag.ingest || true; uvicorn backend.api.main:app --host 0.0.0.0 --port $PORT'
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      # --- LLM (OpenAI-compatible endpoint) — set in the dashboard ---
+      - key: MODEL_API_BASE_URL
+        sync: false
+      - key: MODEL_API_KEY
+        sync: false
+      - key: LLM_MODEL
+        value: gpt-oss-120b
+      # --- Embeddings for RAG (same gateway) ---
+      - key: EMBEDDING_MODEL
+        sync: false
+      - key: CHROMA_PATH
+        value: ./data/index
+      # --- CORS: set to your Vercel URL after the frontend is deployed ---
+      # e.g. https://clintriage.vercel.app  (comma-separate multiple origins)
+      - key: API_CORS_ORIGIN
+        sync: false
+      # Optional: allow Vercel preview deploys, e.g. https://.*\.vercel\.app
+      - key: API_CORS_ORIGIN_REGEX
+        sync: false
+      - key: AGENT_MAX_ITERATIONS
+        value: "8"

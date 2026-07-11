@@ -9,4 +9,6 @@ if [ ! -f "${CHROMA_PATH:-./data/index}/vectors.npy" ]; then
   python -m backend.rag.ingest || echo "Ingestion skipped (endpoint unreachable); retrieval will be empty."
 fi
 
-exec uvicorn backend.api.main:app --host 0.0.0.0 --port 8000
+# Bind the port the host assigns ($PORT on Render / Fly / Heroku-style PaaS),
+# falling back to 8000 for local Docker and docker-compose.
+exec uvicorn backend.api.main:app --host 0.0.0.0 --port "${PORT:-8000}"
