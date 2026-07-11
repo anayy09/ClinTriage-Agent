@@ -11,7 +11,12 @@ export function ThemeToggle() {
   const [theme, setTheme] = useState<Theme | null>(null);
 
   useEffect(() => {
+    // Read the pre-paint theme (set by the inline layout script) exactly once,
+    // after mount, to avoid a hydration mismatch. This is a deliberate one-shot
+    // sync from an external system (the DOM), not reactive state, so the
+    // set-state-in-effect rule does not apply here.
     const current = document.documentElement.dataset.theme;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setTheme(current === "dark" ? "dark" : "light");
   }, []);
 
