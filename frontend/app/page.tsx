@@ -59,17 +59,17 @@ export default function Home() {
   const running = status === "running";
 
   return (
-    <div className="flex min-h-screen flex-col bg-paper lg:h-screen lg:min-h-0 lg:overflow-hidden">
+    <div className="flex min-h-[100dvh] flex-col lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden">
       <Header />
 
-      <main className="mx-auto flex w-full max-w-[1560px] min-h-0 flex-1 flex-col gap-3 px-3 pb-3 lg:px-4 lg:pb-4">
-        <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-surface lg:grid-cols-[minmax(300px,340px)_minmax(0,1fr)_minmax(340px,384px)] lg:divide-x lg:divide-y-0">
+      <main className="mx-auto flex w-full max-w-[1410px] min-h-0 flex-1 flex-col gap-4 px-4 pb-5 sm:px-6 sm:pb-6 mt-3">
+        <div className="panel-grid grid min-h-0 flex-1 grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)_minmax(340px,400px)]">
           <IntakePanel onSubmit={runTriage} running={running} />
           <TracePanel steps={steps} status={status} error={error} />
           <DispositionCard disposition={disposition} chunkText={chunkText} />
         </div>
 
-        <p className="px-1 text-2xs leading-relaxed text-ink-3">
+        <p className="px-2 text-2xs leading-relaxed text-ink-3">
           Decision support only. Every clinical claim traces to a deterministic tool result or a
           retrieved guideline. Research and education artifact, not a substitute for clinical
           judgment.

@@ -1,5 +1,5 @@
 import type { Disposition } from "@/lib/types";
-import { acuityStyle, CONFIDENCE_STYLE } from "@/lib/acuity";
+import { CONFIDENCE_DOT } from "@/lib/acuity";
 import { PanelHeader } from "./TracePanel";
 
 export interface ChunkInfo {
@@ -17,7 +17,7 @@ export function DispositionCard({
   return (
     <section
       aria-label="Triage disposition"
-      className="flex min-h-[60vh] flex-col bg-sunken lg:min-h-0"
+      className="glass-panel flex min-h-[440px] flex-col overflow-hidden rounded-[1.75rem] lg:min-h-0"
     >
       <PanelHeader label="Disposition" hint="recommended outcome" />
       <div className="scroll-slim min-h-0 flex-1 overflow-y-auto">
@@ -38,50 +38,57 @@ function Body({
   disposition: Disposition;
   chunkText: Record<string, ChunkInfo>;
 }) {
-  const a = acuityStyle(disposition.acuity);
-  const conf = CONFIDENCE_STYLE[disposition.confidence] ?? CONFIDENCE_STYLE.medium;
+  const dot = CONFIDENCE_DOT[disposition.confidence] ?? CONFIDENCE_DOT.medium;
 
   return (
     <div>
-      {/* Acuity headline: the one place color carries full weight */}
-      <div className="flex items-stretch gap-4 px-5 py-5" style={{ background: a.bg }}>
+      {/* Acuity headline: the one place color carries full weight. Colors come
+          from [data-acuity] custom properties so they adapt to light / dark. */}
+      <div
+        className="flex items-stretch gap-4 px-6 py-6"
+        data-acuity={disposition.acuity}
+        style={{ background: "var(--ac-tint)" }}
+      >
         <div
-          className="flex w-16 shrink-0 flex-col items-center justify-center rounded-lg py-2"
-          style={{ background: a.fg }}
+          className="flex w-[4.5rem] shrink-0 flex-col items-center justify-center rounded-2xl py-2.5 shadow-[0_10px_24px_-12px_rgba(0,0,0,0.35)]"
+          style={{ background: "var(--ac-solid)" }}
         >
           <span
             className="font-mono text-2xs uppercase tracking-widest"
-            style={{ color: a.on, opacity: 0.85 }}
+            style={{ color: "var(--ac-on)", opacity: 0.85 }}
           >
             ESI
           </span>
           <span
-            className="font-mono text-[2.4rem] font-bold leading-none tabular-nums"
-            style={{ color: a.on }}
+            className="font-mono text-[2.6rem] font-bold leading-none tabular-nums"
+            style={{ color: "var(--ac-on)" }}
           >
             {disposition.acuity}
           </span>
         </div>
         <div className="flex min-w-0 flex-col justify-center">
-          <p className="text-base font-semibold leading-snug" style={{ color: a.fg }}>
+          <p
+            className="text-lg font-semibold leading-snug tracking-tight"
+            style={{ color: "var(--ac-text)" }}
+          >
             {disposition.disposition_label}
           </p>
           <div className="mt-2 flex items-center gap-1.5">
-            <span aria-hidden className="size-1.5 rounded-full" style={{ background: conf.dot }} />
-            <span className="text-xs capitalize" style={{ color: conf.fg }}>
+            <span aria-hidden className="size-1.5 rounded-full" style={{ background: dot }} />
+            <span className="text-xs capitalize text-ink-2">
               {disposition.confidence} confidence
             </span>
           </div>
         </div>
       </div>
 
-      {/* Scores: instrument figures, hairline-separated, not tiles */}
-      <div className="grid grid-cols-2 divide-x divide-hairline border-y border-hairline">
+      {/* Scores: instrument figures, seam-separated, not heavy tiles */}
+      <div className="grid grid-cols-2 divide-x divide-glass-border border-y border-glass-border bg-glass-strong">
         <Score label="NEWS2" value={disposition.scores.news2} />
         <Score label="qSOFA" value={disposition.scores.qsofa} />
       </div>
 
-      <div className="flex flex-col gap-5 px-5 py-5">
+      <div className="flex flex-col gap-6 px-6 py-6">
         <Field label={`Red flags (${disposition.red_flags.length})`}>
           {disposition.red_flags.length > 0 ? (
             <ul className="flex flex-col gap-2">
@@ -106,19 +113,11 @@ function Body({
         </Field>
 
         {disposition.escalation_note && (
-          <div
-            className="rounded-md px-3.5 py-3"
-            style={{ background: "oklch(96.5% 0.045 90)", border: "1px solid oklch(87% 0.06 90)" }}
-          >
-            <p
-              className="mb-1 font-mono text-2xs uppercase tracking-wider"
-              style={{ color: "oklch(48% 0.11 82)" }}
-            >
+          <div className="callout-warn rounded-2xl px-4 py-3.5">
+            <p className="callout-label mb-1 font-mono text-2xs uppercase tracking-wider">
               Escalation
             </p>
-            <p className="text-sm leading-relaxed" style={{ color: "oklch(38% 0.06 82)" }}>
-              {disposition.escalation_note}
-            </p>
+            <p className="callout-body text-sm leading-relaxed">{disposition.escalation_note}</p>
           </div>
         )}
 
@@ -166,7 +165,7 @@ function Body({
 
 function Score({ label, value }: { label: string; value: number | null }) {
   return (
-    <div className="bg-surface px-5 py-3.5">
+    <div className="px-6 py-4">
       <p className="font-mono text-2xs uppercase tracking-wider text-ink-3">{label}</p>
       <p className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-ink">
         {value ?? <span className="text-sm font-normal text-ink-3">not scored</span>}
@@ -187,14 +186,16 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function EmptyState() {
   return (
     <div className="flex h-full flex-col items-center justify-center px-6 py-16 text-center">
-      <svg viewBox="0 0 48 48" className="size-11" fill="none" aria-hidden>
-        <rect x="10" y="6" width="28" height="36" rx="3" stroke="var(--color-hairline-strong)" strokeWidth="1.5" />
-        <line x1="16" y1="16" x2="32" y2="16" stroke="var(--color-hairline)" strokeWidth="1.5" strokeLinecap="round" />
-        <line x1="16" y1="22" x2="28" y2="22" stroke="var(--color-hairline)" strokeWidth="1.5" strokeLinecap="round" />
-        <line x1="16" y1="28" x2="30" y2="28" stroke="var(--color-hairline)" strokeWidth="1.5" strokeLinecap="round" />
-      </svg>
-      <h3 className="mt-5 text-base font-semibold text-ink">Awaiting disposition</h3>
-      <p className="mt-1.5 max-w-[15rem] text-sm leading-relaxed text-ink-2">
+      <div className="glass flex size-16 items-center justify-center rounded-2xl shadow-[var(--shadow-float)]">
+        <svg viewBox="0 0 48 48" className="size-10" fill="none" aria-hidden>
+          <rect x="10" y="6" width="28" height="36" rx="4" stroke="var(--color-hairline-strong)" strokeWidth="1.5" />
+          <line x1="16" y1="16" x2="32" y2="16" stroke="var(--color-hairline)" strokeWidth="1.5" strokeLinecap="round" />
+          <line x1="16" y1="22" x2="28" y2="22" stroke="var(--color-hairline)" strokeWidth="1.5" strokeLinecap="round" />
+          <line x1="16" y1="28" x2="30" y2="28" stroke="var(--color-hairline)" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      </div>
+      <h3 className="mt-6 text-lg font-semibold tracking-tight text-ink">Awaiting disposition</h3>
+      <p className="mt-2 max-w-[16rem] text-sm leading-relaxed text-ink-2">
         The acuity, scores, red flags, and cited guidelines appear here once the agent finishes
         reasoning.
       </p>

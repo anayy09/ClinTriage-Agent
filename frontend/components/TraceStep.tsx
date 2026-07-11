@@ -52,7 +52,7 @@ export function TraceStep({
         )}
 
         {(hasArgs || hasResult) && (
-          <div className="mt-2 overflow-hidden rounded-md bg-sunken">
+          <div className="mt-2.5 overflow-hidden rounded-xl border border-glass-border bg-glass-strong">
             {hasArgs && (
               <Inset label="args" divide={hasResult}>
                 <DataView value={step.tool_args} />
@@ -96,7 +96,7 @@ function Inset({
   children: React.ReactNode;
 }) {
   return (
-    <div className={divide ? "border-b border-hairline px-3 py-2.5" : "px-3 py-2.5"}>
+    <div className={divide ? "border-b border-glass-border px-3.5 py-3" : "px-3.5 py-3"}>
       <p className="mb-1.5 font-mono text-2xs uppercase tracking-wider text-ink-3">{label}</p>
       {children}
     </div>

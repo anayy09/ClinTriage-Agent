@@ -7,6 +7,16 @@ calls a fixed set of clinical tools, and returns a structured triage disposition
 an acuity level, the full reasoning trace, detected red flags, computed early-warning
 scores, and cited guidelines.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-dark.png">
+    <img alt="ClinTriage Agent triaging a suspected-sepsis case: intake, live reasoning trace, and disposition" src="assets/screenshot-light.png" width="960">
+  </picture>
+</p>
+<p align="center">
+  <sub>A suspected-sepsis run — intake, the live think / act / observe trace, and the disposition (ESI 2, NEWS2 15, qSOFA 3). Shown in light or dark to match your theme.</sub>
+</p>
+
 > **This is a research and education artifact, not a certified medical device.**
 > It is decision support, not diagnosis. It never states a definitive diagnosis,
 > never prescribes, never orders, and never writes to any record. Under-triage is

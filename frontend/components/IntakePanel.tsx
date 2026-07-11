@@ -88,10 +88,13 @@ export function IntakePanel({
   };
 
   return (
-    <section aria-label="Patient intake" className="flex min-h-[60vh] flex-col bg-sunken lg:min-h-0">
+    <section
+      aria-label="Patient intake"
+      className="glass-panel flex min-h-[440px] flex-col overflow-hidden rounded-[1.75rem] lg:min-h-0"
+    >
       <PanelHeader label="Intake" hint="complaint · vitals" />
 
-      <form onSubmit={submit} className="scroll-slim min-h-0 flex-1 overflow-y-auto px-5 py-5">
+      <form onSubmit={submit} className="scroll-slim min-h-0 flex-1 overflow-y-auto px-6 py-6">
         <SectionLabel>Load a sample</SectionLabel>
         <div className="mb-6 flex flex-wrap gap-1.5">
           {VIGNETTES.map((v) => (
@@ -100,7 +103,7 @@ export function IntakePanel({
               type="button"
               onClick={() => loadVignette(v)}
               title={v.blurb}
-              className="rounded-full border border-hairline bg-surface px-2.5 py-1 text-xs text-ink-2 transition-colors hover:border-accent hover:text-accent"
+              className="lift rounded-full border border-hairline bg-glass-strong px-3 py-1.5 text-xs font-medium text-ink-2 hover:border-accent hover:text-accent"
             >
               {v.name}
             </button>
@@ -114,7 +117,7 @@ export function IntakePanel({
           onChange={(e) => setComplaint(e.target.value)}
           rows={4}
           placeholder="e.g. Fever and new confusion, feels very unwell"
-          className="mb-6 w-full resize-y rounded-md border border-hairline bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
+          className="field mb-6 w-full resize-y px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-3"
         />
 
         <SectionLabel>Vitals</SectionLabel>
@@ -170,12 +173,12 @@ export function IntakePanel({
         </div>
       </form>
 
-      <div className="border-t border-hairline p-4">
+      <div className="border-t border-glass-border bg-glass-strong p-4">
         <button
           type="button"
           onClick={submit}
           disabled={!complaint.trim() || running}
-          className="w-full rounded-md bg-accent px-4 py-2.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+          className="btn-primary w-full px-4 py-3 text-sm"
         >
           {running ? "Running triage" : "Run triage"}
         </button>
@@ -215,7 +218,7 @@ function NumField({
   return (
     <div>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <div className="flex items-center rounded-md border border-hairline bg-surface focus-within:border-accent">
+      <div className="field flex items-center">
         <input
           id={id}
           type="number"
@@ -224,9 +227,9 @@ function NumField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder="—"
-          className="w-full min-w-0 rounded-md bg-transparent px-3 py-2 font-mono text-sm tabular-nums text-ink outline-none placeholder:font-sans placeholder:text-ink-3"
+          className="w-full min-w-0 bg-transparent px-3.5 py-2.5 font-mono text-sm tabular-nums text-ink outline-none placeholder:font-sans placeholder:text-ink-3"
         />
-        <span className="pr-2.5 font-mono text-2xs text-ink-3">{unit}</span>
+        <span className="pr-3 font-mono text-2xs text-ink-3">{unit}</span>
       </div>
     </div>
   );
@@ -249,7 +252,7 @@ function TextField({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
-      className="w-full rounded-md border border-hairline bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
+      className="field w-full px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-3"
     />
   );
 }
@@ -273,7 +276,7 @@ function SelectField({
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-md border border-hairline bg-surface px-2.5 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+        className="field w-full px-3 py-2.5 text-sm text-ink"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -295,7 +298,7 @@ function Segmented<T extends string>({
   options: { value: T; label: string }[];
 }) {
   return (
-    <div className="inline-flex rounded-md border border-hairline bg-surface p-0.5">
+    <div className="inline-flex rounded-full border border-hairline bg-glass-strong p-1">
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -304,8 +307,10 @@ function Segmented<T extends string>({
             type="button"
             onClick={() => onChange(o.value)}
             aria-pressed={active}
-            className={`rounded px-3 py-1.5 text-xs font-medium transition-colors ${
-              active ? "bg-accent text-on-accent" : "text-ink-2 hover:text-ink"
+            className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-all ${
+              active
+                ? "bg-accent text-on-accent shadow-[0_4px_12px_-4px_oklch(52%_0.17_275_/_0.5)]"
+                : "text-ink-2 hover:text-ink"
             }`}
           >
             {o.label}

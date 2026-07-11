@@ -25,13 +25,13 @@ export function TracePanel({
   return (
     <section
       aria-label="Live reasoning trace"
-      className="flex min-h-[60vh] flex-col bg-surface lg:min-h-0"
+      className="glass-panel flex min-h-[440px] flex-col overflow-hidden rounded-[1.75rem] lg:min-h-0"
     >
       <PanelHeader label="Reasoning trace" hint="think · act · observe">
         <StatusPill status={status} count={steps.length} />
       </PanelHeader>
 
-      <div ref={scrollRef} className="scroll-slim min-h-0 flex-1 overflow-y-auto px-5 py-5">
+      <div ref={scrollRef} className="scroll-slim min-h-0 flex-1 overflow-y-auto px-6 py-6">
         {status === "idle" && steps.length === 0 && <EmptyState />}
         {status === "error" && steps.length === 0 && <ErrorState message={error} />}
 
@@ -51,16 +51,7 @@ export function TracePanel({
 
         {status === "running" && <Working />}
         {status === "error" && steps.length > 0 && (
-          <p
-            className="mt-3 border px-3 py-2 text-sm"
-            style={{
-              color: "oklch(50% 0.19 25)",
-              background: "oklch(96.5% 0.025 25)",
-              borderColor: "oklch(87% 0.05 25)",
-            }}
-          >
-            {error}
-          </p>
+          <p className="callout-error mt-3 rounded-xl border px-3.5 py-2.5 text-sm">{error}</p>
         )}
       </div>
     </section>
@@ -77,9 +68,9 @@ export function PanelHeader({
   children?: React.ReactNode;
 }) {
   return (
-    <header className="flex items-center justify-between gap-3 border-b border-hairline px-5 py-3">
+    <header className="flex items-center justify-between gap-3 border-b border-glass-border px-6 py-4">
       <div className="flex items-baseline gap-2.5">
-        <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-ink">{label}</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-[0.1em] text-ink">{label}</h2>
         {hint && <span className="font-mono text-2xs text-ink-3">{hint}</span>}
       </div>
       {children}
@@ -114,9 +105,11 @@ function Working() {
 function EmptyState() {
   return (
     <div className="flex h-full flex-col items-center justify-center px-6 py-16 text-center">
-      <TimelineGlyph />
-      <h3 className="mt-5 text-base font-semibold text-ink">The agent shows its work</h3>
-      <p className="mt-1.5 max-w-[15rem] text-sm leading-relaxed text-ink-2">
+      <div className="glass flex size-16 items-center justify-center rounded-2xl shadow-[var(--shadow-float)]">
+        <TimelineGlyph />
+      </div>
+      <h3 className="mt-6 text-lg font-semibold tracking-tight text-ink">The agent shows its work</h3>
+      <p className="mt-2 max-w-[17rem] text-sm leading-relaxed text-ink-2">
         Enter a complaint and vitals, then run triage. Each score, red-flag check, and guideline
         lookup streams here as the agent reasons, step by step.
       </p>
@@ -132,11 +125,8 @@ function EmptyState() {
 function ErrorState({ message }: { message: string | null }) {
   return (
     <div className="flex h-full flex-col items-center justify-center px-6 py-16 text-center">
-      <div
-        className="flex size-11 items-center justify-center rounded-lg border"
-        style={{ borderColor: "oklch(87% 0.05 25)", background: "oklch(96.5% 0.025 25)" }}
-      >
-        <svg viewBox="0 0 24 24" className="size-5" fill="none" style={{ color: "oklch(50% 0.19 25)" }} aria-hidden>
+      <div className="callout-error flex size-14 items-center justify-center rounded-2xl border shadow-[var(--shadow-float)]">
+        <svg viewBox="0 0 24 24" className="size-6" fill="none" aria-hidden>
           <path
             d="M12 8v5M12 16h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"
             stroke="currentColor"
@@ -146,8 +136,8 @@ function ErrorState({ message }: { message: string | null }) {
           />
         </svg>
       </div>
-      <h3 className="mt-4 text-base font-semibold text-ink">Could not complete triage</h3>
-      <p className="mt-1.5 max-w-[15rem] text-sm leading-relaxed text-ink-2">
+      <h3 className="mt-5 text-lg font-semibold tracking-tight text-ink">Could not complete triage</h3>
+      <p className="mt-2 max-w-[16rem] text-sm leading-relaxed text-ink-2">
         {message ?? "Something went wrong."}
       </p>
     </div>
