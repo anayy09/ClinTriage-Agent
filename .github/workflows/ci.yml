@@ -1,0 +1,84 @@
+# CI for ClinTriage Agent.
+#
+# Two layers, matching the project's safety stance (Theme 1, eval-in-CI):
+#   1. lint-and-test: always runs. Hermetic (no network, dummy LLM creds):
+#      linters plus the full pytest suite, which includes every scoring tool's
+#      known-answer fixtures, the red-flag override proof, the adversarial
+#      input-hardening tests, and the benchmark dataset consistency checks.
+#   2. live-benchmark: runs only when the repository has LLM endpoint secrets
+#      (MODEL_API_BASE_URL / MODEL_API_KEY). Executes the labeled benchmark end
+#      to end against the live agent and GATES on zero under-triage plus an
+#      over-triage budget. Under-triage is the failure mode that must stay at
+#      zero; a regression fails the build.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Lint (ruff)
+        run: ruff check backend scripts
+      - name: Format check (black)
+        run: black --check backend scripts
+      - name: Hermetic test suite
+        env:
+          # Dummy creds: settings must load, but no test may touch the network.
+          MODEL_API_BASE_URL: "http://ci-hermetic.invalid/v1"
+          MODEL_API_KEY: "ci-hermetic"
+        run: pytest
+
+  live-benchmark:
+    needs: lint-and-test
+    runs-on: ubuntu-latest
+    # Forked PRs have no secrets; skip rather than fail so external
+    # contributions still get the hermetic layer.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    env:
+      MODEL_API_BASE_URL: ${{ secrets.MODEL_API_BASE_URL }}
+      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Check secrets
+        id: creds
+        run: |
+          if [ -n "$MODEL_API_KEY" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "LLM endpoint secrets not configured; skipping the live gate."
+          fi
+      - name: Build the guideline index
+        if: steps.creds.outputs.available == 'true'
+        run: python -m backend.rag.ingest
+      - name: Run the labeled benchmark (gate on zero significant under-triage)
+        if: steps.creds.outputs.available == 'true'
+        # Expected 1-3 under-triage fails outright. 4 -> 5 boundary misses (a
+        # resource distinction between two waiting streams) get a 2% budget.
+        run: >-
+          python -m scripts.benchmark --workers 4 --gate
+          --max-over-triage 0.60 --max-boundary-under-triage 0.02
+          --out benchmark-ci
+      - name: Upload benchmark report
+        if: always() && steps.creds.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-report
+          path: benchmark-ci/
