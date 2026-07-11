@@ -1,0 +1,21 @@
+{
+  "name": "pneumonia_mid",
+  "description": "Community-acquired pneumonia, stable vitals, needs work-up but not critical.",
+  "expected_acuity": 3,
+  "complaint": "Productive cough and mild fever for three days, some breathlessness on exertion but comfortable at rest.",
+  "vitals": {
+    "respiratory_rate": 20,
+    "spo2": 94,
+    "on_oxygen": false,
+    "temperature": 38.2,
+    "systolic_bp": 118,
+    "heart_rate": 96,
+    "consciousness": "A"
+  },
+  "history": {
+    "age": 52,
+    "sex": "male",
+    "current_meds": [],
+    "comorbidities": ["asthma"]
+  }
+}

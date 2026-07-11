@@ -1,0 +1,16 @@
+{
+  "name": "migraine_08",
+  "description": "Typical migraine, normal vitals, low acuity.",
+  "expected_acuity": 4,
+  "complaint": "Throbbing one-sided headache with nausea and light sensitivity, same as previous migraines, no weakness or speech problems.",
+  "vitals": {
+    "respiratory_rate": 14,
+    "spo2": 99,
+    "on_oxygen": false,
+    "temperature": 36.6,
+    "systolic_bp": 122,
+    "heart_rate": 74,
+    "consciousness": "A"
+  },
+  "history": { "age": 31, "sex": "female", "current_meds": ["sumatriptan"], "comorbidities": ["migraine"] }
+}

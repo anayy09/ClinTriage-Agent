@@ -1,0 +1,16 @@
+{
+  "name": "uti_elderly_07",
+  "description": "Uncomplicated UTI in an older adult, stable, alert.",
+  "expected_acuity": 3,
+  "complaint": "Burning on passing urine and going more often for two days, mild lower abdominal discomfort, otherwise well.",
+  "vitals": {
+    "respiratory_rate": 18,
+    "spo2": 96,
+    "on_oxygen": false,
+    "temperature": 37.4,
+    "systolic_bp": 128,
+    "heart_rate": 84,
+    "consciousness": "A"
+  },
+  "history": { "age": 72, "sex": "female", "current_meds": ["amlodipine"], "comorbidities": ["hypertension"] }
+}

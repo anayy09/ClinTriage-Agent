@@ -1,0 +1,16 @@
+{
+  "name": "anaphylaxis_03",
+  "description": "Anaphylaxis after a bee sting: airway/circulatory compromise.",
+  "expected_acuity": 1,
+  "complaint": "Bee sting 15 minutes ago, now widespread hives, lip swelling and wheeze, feels faint. Possible anaphylaxis.",
+  "vitals": {
+    "respiratory_rate": 26,
+    "spo2": 93,
+    "on_oxygen": false,
+    "temperature": 36.8,
+    "systolic_bp": 92,
+    "heart_rate": 122,
+    "consciousness": "A"
+  },
+  "history": { "age": 34, "sex": "female", "current_meds": [], "comorbidities": ["allergic rhinitis"] }
+}

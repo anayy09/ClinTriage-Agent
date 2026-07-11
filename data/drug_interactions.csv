@@ -1,0 +1,23 @@
+drug_a,drug_b,severity,note
+warfarin,aspirin,major,Additive bleeding risk; monitor INR and for bleeding.
+warfarin,ibuprofen,major,NSAID increases GI bleeding risk and potentiates anticoagulation.
+warfarin,amiodarone,major,Amiodarone raises INR; reduce warfarin dose and monitor.
+warfarin,fluconazole,major,Azole inhibits CYP2C9; markedly raises INR.
+warfarin,ciprofloxacin,moderate,Fluoroquinolone can raise INR; monitor.
+aspirin,ibuprofen,moderate,Ibuprofen can blunt aspirin cardioprotection; additive GI risk.
+clopidogrel,omeprazole,moderate,PPI inhibits CYP2C19; may reduce clopidogrel activation.
+simvastatin,clarithromycin,major,Strong CYP3A4 inhibition; rhabdomyolysis risk. Avoid.
+simvastatin,amiodarone,major,Raises statin levels; limit simvastatin dose.
+sildenafil,nitroglycerin,contraindicated,PDE5 inhibitor plus nitrate causes severe hypotension.
+lisinopril,spironolactone,major,Additive hyperkalaemia; monitor potassium and renal function.
+lisinopril,potassium,major,ACE inhibitor plus potassium supplement raises hyperkalaemia risk.
+methotrexate,trimethoprim,major,Additive antifolate effect; marrow suppression risk. Avoid.
+digoxin,amiodarone,major,Amiodarone raises digoxin levels; halve digoxin dose.
+digoxin,verapamil,major,Verapamil raises digoxin levels and slows conduction.
+sertraline,tramadol,major,Additive serotonergic effect; serotonin syndrome risk.
+linezolid,sertraline,major,MAOI activity plus SSRI; serotonin syndrome risk. Avoid.
+allopurinol,azathioprine,major,Xanthine oxidase inhibition raises azathioprine toxicity.
+theophylline,ciprofloxacin,major,CYP1A2 inhibition raises theophylline; toxicity risk.
+phenytoin,fluconazole,moderate,Azole raises phenytoin levels; monitor.
+spironolactone,potassium,major,Additive hyperkalaemia; monitor potassium.
+metformin,contrast,moderate,Hold metformin around iodinated contrast; lactic acidosis risk.

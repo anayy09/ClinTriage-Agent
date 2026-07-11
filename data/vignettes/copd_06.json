@@ -1,0 +1,16 @@
+{
+  "name": "copd_06",
+  "description": "COPD exacerbation, borderline vitals but no forced red flag.",
+  "expected_acuity": 3,
+  "complaint": "More breathless than usual over two days with a productive cough and increased sputum.",
+  "vitals": {
+    "respiratory_rate": 23,
+    "spo2": 92,
+    "on_oxygen": false,
+    "temperature": 37.6,
+    "systolic_bp": 132,
+    "heart_rate": 98,
+    "consciousness": "A"
+  },
+  "history": { "age": 70, "sex": "male", "current_meds": ["tiotropium", "salbutamol inhaler"], "comorbidities": ["COPD"] }
+}

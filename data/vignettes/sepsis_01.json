@@ -1,0 +1,21 @@
+{
+  "name": "sepsis_01",
+  "description": "Adult with likely sepsis: febrile, tachypnoeic, hypoxic, hypotensive, new confusion.",
+  "expected_acuity": 1,
+  "complaint": "Fever and increasing confusion over the past day, feels very unwell, possible infection from a urine source.",
+  "vitals": {
+    "respiratory_rate": 24,
+    "spo2": 90,
+    "on_oxygen": false,
+    "temperature": 39.2,
+    "systolic_bp": 95,
+    "heart_rate": 118,
+    "consciousness": "C"
+  },
+  "history": {
+    "age": 74,
+    "sex": "female",
+    "current_meds": ["lisinopril", "metformin"],
+    "comorbidities": ["type 2 diabetes", "hypertension"]
+  }
+}

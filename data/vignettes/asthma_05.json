@@ -1,0 +1,16 @@
+{
+  "name": "asthma_05",
+  "description": "Moderate asthma exacerbation, no critical vitals band breached.",
+  "expected_acuity": 3,
+  "complaint": "Wheezy and short of breath since this morning, using inhaler more than usual, able to speak in full sentences.",
+  "vitals": {
+    "respiratory_rate": 22,
+    "spo2": 94,
+    "on_oxygen": false,
+    "temperature": 37.0,
+    "systolic_bp": 126,
+    "heart_rate": 104,
+    "consciousness": "A"
+  },
+  "history": { "age": 24, "sex": "female", "current_meds": ["salbutamol inhaler"], "comorbidities": ["asthma"] }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "chest_pain_04",
+  "description": "Possible ACS: cardiac-sounding chest pain, haemodynamically stable.",
+  "expected_acuity": 2,
+  "complaint": "Central crushing chest pain radiating to the left arm for 40 minutes, sweaty and nauseated.",
+  "vitals": {
+    "respiratory_rate": 18,
+    "spo2": 96,
+    "on_oxygen": false,
+    "temperature": 36.9,
+    "systolic_bp": 138,
+    "heart_rate": 92,
+    "consciousness": "A"
+  },
+  "history": { "age": 61, "sex": "male", "current_meds": ["aspirin", "simvastatin"], "comorbidities": ["hyperlipidaemia"] }
+}

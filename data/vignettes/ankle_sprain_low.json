@@ -1,0 +1,21 @@
+{
+  "name": "ankle_sprain_low",
+  "description": "Minor musculoskeletal injury, normal vitals, single-resource visit.",
+  "expected_acuity": 4,
+  "complaint": "Twisted right ankle stepping off a kerb an hour ago, swollen and sore, able to bear some weight.",
+  "vitals": {
+    "respiratory_rate": 14,
+    "spo2": 99,
+    "on_oxygen": false,
+    "temperature": 36.8,
+    "systolic_bp": 124,
+    "heart_rate": 72,
+    "consciousness": "A"
+  },
+  "history": {
+    "age": 29,
+    "sex": "female",
+    "current_meds": [],
+    "comorbidities": []
+  }
+}
