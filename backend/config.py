@@ -53,6 +53,29 @@ class Settings(BaseSettings):
     agent_max_iterations: int = Field(default=8, ge=1)
     request_timeout_seconds: float = Field(default=90.0, gt=0)
 
+    # --- Tracing (OpenTelemetry) -------------------------------------------
+    # Off by default: with no SDK provider installed, the OTel API hands back
+    # no-op tracers and the instrumentation in backend/obs.py costs nothing.
+    # Field names deliberately match the standard OTEL_* environment variables
+    # so a collector, sidecar or `opentelemetry-instrument` wrapper configures
+    # this service the same way it configures any other.
+    otel_traces_enabled: bool = Field(
+        default=False, description="Master switch: install a real tracer provider"
+    )
+    otel_exporter_otlp_endpoint: str | None = Field(
+        default=None, description="OTLP/HTTP collector endpoint, e.g. http://localhost:4318"
+    )
+    otel_service_name: str = Field(default="clintriage-agent")
+    otel_traces_console: bool = Field(
+        default=False, description="Also print spans to stdout (local dev without a collector)"
+    )
+    # Clinical content stays out of spans unless this is explicitly set. See the
+    # privacy note in backend/obs.py: the default emits structure and numbers
+    # only, never the complaint text, vitals values, or the model's prose.
+    otel_capture_content: bool = Field(
+        default=False, description="Attach prompt/complaint/rationale text to spans"
+    )
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

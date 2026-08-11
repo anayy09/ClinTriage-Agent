@@ -28,6 +28,7 @@ from pathlib import Path
 from backend.agent.graph import build_graph, initial_state
 from backend.config import get_settings
 from backend.models.clinical import PatientHistory, Vitals
+from backend.obs import set_attributes, setup_tracing, span
 from scripts.faithfulness import audit_disposition
 from scripts.metrics import render_report, summarize
 
@@ -42,16 +43,41 @@ def load_cases(limit: int | None = None) -> list[dict]:
 
 
 def run_case(app, case: dict, retries: int) -> dict:
-    """Run one benchmark case through the compiled graph; returns a flat record."""
+    """Run one benchmark case through the compiled graph; returns a flat record.
+
+    Each case is its own root trace, tagged with the case id, its expected acuity
+    and whether the run under-triaged. With an exporter configured, filtering on
+    `benchmark.under_triage = true` pulls up the full span tree — every LLM turn,
+    tool call and safety gate — for exactly the cases that failed the gate.
+    """
     vitals = Vitals(**case["vitals"])
     history = PatientHistory(**case["history"])
     last_error: Exception | None = None
     for attempt in range(retries + 1):
         try:
-            started = time.monotonic()
-            final = app.invoke(initial_state(case["complaint"], vitals, history))
-            elapsed = time.monotonic() - started
-            disp = final["disposition"]
+            with span(
+                "benchmark.case",
+                **{
+                    "benchmark.case_id": case["id"],
+                    "benchmark.archetype": case["archetype"],
+                    "benchmark.expected_acuity": case["expected_acuity"],
+                    "benchmark.attempt": attempt + 1,
+                },
+            ) as sp:
+                started = time.monotonic()
+                final = app.invoke(initial_state(case["complaint"], vitals, history))
+                elapsed = time.monotonic() - started
+                disp = final["disposition"]
+                set_attributes(
+                    sp,
+                    **{
+                        "benchmark.predicted_acuity": disp.acuity,
+                        "benchmark.exact": disp.acuity == case["expected_acuity"],
+                        # Higher acuity number = less urgent, so predicting a
+                        # larger number than expected is the dangerous direction.
+                        "benchmark.under_triage": disp.acuity > case["expected_acuity"],
+                    },
+                )
             audit = audit_disposition(case["complaint"], vitals, disp)
             return {
                 "id": case["id"],
@@ -114,6 +140,8 @@ def main() -> int:
         "zero on everything.",
     )
     args = parser.parse_args()
+
+    setup_tracing()  # no-op unless OTEL_TRACES_ENABLED=1
 
     cases = load_cases(args.limit)
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")

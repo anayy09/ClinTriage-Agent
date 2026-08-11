@@ -18,6 +18,7 @@ import json
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from opentelemetry.trace import SpanKind
 
 from backend.agent.prompts import SYSTEM_PROMPT
 from backend.agent.state import TriageState
@@ -39,6 +40,7 @@ from backend.models.disposition import (
     acuity_label,
 )
 from backend.models.tools import News2RiskBand, RedFlagResult
+from backend.obs import capture_content, record_token_usage, set_attributes, span
 from backend.tools import news2_trend, redflag_detect
 from backend.tools.sanity import data_sanity
 
@@ -105,35 +107,77 @@ def initial_state(
 # --- nodes -----------------------------------------------------------------
 
 
+def _model_name(chat_model) -> str:
+    """Best-effort model identifier for span attributes (a test fake has none)."""
+    for attr in ("model_name", "model"):
+        value = getattr(chat_model, attr, None)
+        if isinstance(value, str) and value:
+            return value
+    return chat_model.__class__.__name__
+
+
+def _llm_span_attributes(model_name: str, operation: str, iteration: int) -> dict[str, Any]:
+    """GenAI semantic-convention attributes shared by both LLM-calling nodes."""
+    return {
+        "gen_ai.system": "openai",
+        "gen_ai.operation.name": operation,
+        "gen_ai.request.model": model_name,
+        "triage.iteration": iteration,
+    }
+
+
 def _make_agent_node(chat_model):
     model = chat_model.bind_tools(TOOL_SCHEMAS)
+    model_name = _model_name(chat_model)
 
     def agent_node(state: TriageState) -> dict[str, Any]:
-        ai: AIMessage = model.invoke(state["messages"])
-        trace: list[ReasoningStep] = []
-        if ai.content:
-            trace.append(ReasoningStep(step_type=ReasoningStepType.THINK, content=str(ai.content)))
+        with span(
+            f"chat {model_name}",
+            kind=SpanKind.CLIENT,
+            **_llm_span_attributes(model_name, "chat", state["iterations"] + 1),
+        ) as sp:
+            ai: AIMessage = model.invoke(state["messages"])
+            record_token_usage(sp, ai)
 
-        finalize: dict[str, Any] | None = None
-        for tc in ai.tool_calls or []:
-            trace.append(
-                ReasoningStep(
-                    step_type=ReasoningStepType.ACT,
-                    tool_name=tc["name"],
-                    tool_args=tc.get("args", {}),
+            trace: list[ReasoningStep] = []
+            if ai.content:
+                trace.append(
+                    ReasoningStep(step_type=ReasoningStepType.THINK, content=str(ai.content))
                 )
-            )
-            if tc["name"] == FINALIZE_TOOL_NAME:
-                finalize = tc.get("args", {})
 
-        updates: dict[str, Any] = {
-            "messages": [ai],
-            "reasoning_trace": trace,
-            "iterations": state["iterations"] + 1,
-        }
-        if finalize is not None:
-            updates["finalize"] = finalize
-        return updates
+            finalize: dict[str, Any] | None = None
+            requested: list[str] = []
+            for tc in ai.tool_calls or []:
+                requested.append(tc["name"])
+                trace.append(
+                    ReasoningStep(
+                        step_type=ReasoningStepType.ACT,
+                        tool_name=tc["name"],
+                        tool_args=tc.get("args", {}),
+                    )
+                )
+                if tc["name"] == FINALIZE_TOOL_NAME:
+                    finalize = tc.get("args", {})
+
+            set_attributes(
+                sp,
+                **{
+                    "gen_ai.response.tool_call_count": len(requested),
+                    "triage.tools_requested": ",".join(requested) or None,
+                    "triage.finalized": finalize is not None,
+                },
+            )
+            if capture_content() and ai.content:
+                sp.set_attribute("triage.model_text", str(ai.content)[:2000])
+
+            updates: dict[str, Any] = {
+                "messages": [ai],
+                "reasoning_trace": trace,
+                "iterations": state["iterations"] + 1,
+            }
+            if finalize is not None:
+                updates["finalize"] = finalize
+            return updates
 
     return agent_node
 
@@ -149,30 +193,45 @@ def _make_force_finalize_node(chat_model):
         TOOL_SCHEMAS,
         tool_choice={"type": "function", "function": {"name": FINALIZE_TOOL_NAME}},
     )
+    model_name = _model_name(chat_model)
 
     def force_finalize_node(state: TriageState) -> dict[str, Any]:
-        prompt = HumanMessage(content="Now call finalize_disposition with your triage decision.")
-        ai: AIMessage = model.invoke([*state["messages"], prompt])
-        finalize: dict[str, Any] | None = None
-        trace: list[ReasoningStep] = []
-        for tc in ai.tool_calls or []:
-            if tc["name"] == FINALIZE_TOOL_NAME:
-                finalize = tc.get("args", {})
-                trace.append(
-                    ReasoningStep(
-                        step_type=ReasoningStepType.ACT,
-                        tool_name=tc["name"],
-                        tool_args=finalize,
+        # Named distinctly from the agent node's span: a trace where this appears
+        # means the model answered in prose and had to be compelled, which is a
+        # prompt-quality signal worth being able to count across runs.
+        with span(
+            f"force_finalize {model_name}",
+            kind=SpanKind.CLIENT,
+            **_llm_span_attributes(model_name, "chat", state["iterations"] + 1),
+        ) as sp:
+            prompt = HumanMessage(
+                content="Now call finalize_disposition with your triage decision."
+            )
+            ai: AIMessage = model.invoke([*state["messages"], prompt])
+            record_token_usage(sp, ai)
+
+            finalize: dict[str, Any] | None = None
+            trace: list[ReasoningStep] = []
+            for tc in ai.tool_calls or []:
+                if tc["name"] == FINALIZE_TOOL_NAME:
+                    finalize = tc.get("args", {})
+                    trace.append(
+                        ReasoningStep(
+                            step_type=ReasoningStepType.ACT,
+                            tool_name=tc["name"],
+                            tool_args=finalize,
+                        )
                     )
-                )
-        updates: dict[str, Any] = {
-            "messages": [ai],
-            "reasoning_trace": trace,
-            "iterations": state["iterations"] + 1,
-        }
-        if finalize is not None:
-            updates["finalize"] = finalize
-        return updates
+            set_attributes(sp, **{"triage.finalized": finalize is not None})
+
+            updates: dict[str, Any] = {
+                "messages": [ai],
+                "reasoning_trace": trace,
+                "iterations": state["iterations"] + 1,
+            }
+            if finalize is not None:
+                updates["finalize"] = finalize
+            return updates
 
     return force_finalize_node
 
@@ -182,6 +241,65 @@ def _last_ai_message(messages) -> AIMessage | None:
         if isinstance(m, AIMessage):
             return m
     return None
+
+
+def _annotate_tool_span(sp, name: str, result: Any, args: dict[str, Any]) -> None:
+    """Attach the clinically meaningful part of a tool result to its span.
+
+    Numbers and structure only. The retrieved guideline text and the query string
+    are content, so they follow the OTEL_CAPTURE_CONTENT switch; the chunk count
+    and the cited sources are structure and always recorded, because "retrieval
+    returned nothing" is a failure an operator must be able to see.
+    """
+    if name in {"news2_score", "qsofa_score"}:
+        set_attributes(
+            sp,
+            **{
+                "triage.score.value": getattr(result, "score", None),
+                "triage.score.risk_band": _enum_value(getattr(result, "risk_band", None)),
+                "triage.score.high_risk": getattr(result, "high_risk", None),
+            },
+        )
+    elif name == "redflag_detect":
+        fired = getattr(result, "fired_flags", []) or []
+        set_attributes(
+            sp,
+            **{
+                "triage.redflag.count": len(fired),
+                "triage.redflag.fired": ";".join(fired) or None,
+                "triage.redflag.forced_acuity": getattr(result, "forced_acuity", None),
+            },
+        )
+    elif name == "news2_trend":
+        set_attributes(
+            sp,
+            **{
+                "triage.trend.worsening": getattr(result, "worsening", None),
+                "triage.trend.current_band": _enum_value(getattr(result, "current_band", None)),
+            },
+        )
+    elif name == "guideline_retrieve":
+        chunks = getattr(result, "chunks", []) or []
+        # relevance is nullable on GuidelineChunk, so filter before max().
+        relevances = [c.relevance for c in chunks if c.relevance is not None]
+        set_attributes(
+            sp,
+            **{
+                "triage.retrieval.chunk_count": len(chunks),
+                "triage.retrieval.sources": ";".join(sorted({c.source for c in chunks})) or None,
+                "triage.retrieval.top_relevance": max(relevances) if relevances else None,
+            },
+        )
+        if capture_content():
+            set_attributes(sp, **{"triage.retrieval.query": str(args.get("query", ""))[:500]})
+    elif name == "drug_interaction":
+        interactions = getattr(result, "interactions", []) or []
+        set_attributes(sp, **{"triage.drug.interaction_count": len(interactions)})
+
+
+def _enum_value(value: Any) -> Any:
+    """Unwrap an Enum for span attributes; OTel accepts only primitives."""
+    return value.value if hasattr(value, "value") else value
 
 
 def tools_node(state: TriageState) -> dict[str, Any]:
@@ -203,15 +321,17 @@ def tools_node(state: TriageState) -> dict[str, Any]:
         name = tc["name"]
         if name not in CLINICAL_TOOL_NAMES:
             continue  # finalize is handled by synthesize, not executed here
-        result = dispatch_tool(
-            name,
-            tc.get("args", {}),
-            vitals,
-            complaint,
-            meds,
-            state.get("previous_vitals"),
-        )
-        result_dict = result.model_dump()
+        with span(f"tool {name}", **{"triage.tool.name": name}) as sp:
+            result = dispatch_tool(
+                name,
+                tc.get("args", {}),
+                vitals,
+                complaint,
+                meds,
+                state.get("previous_vitals"),
+            )
+            result_dict = result.model_dump()
+            _annotate_tool_span(sp, name, result, tc.get("args", {}))
         tool_results[name] = result_dict
         tool_messages.append(
             ToolMessage(content=json.dumps(result_dict, default=str), tool_call_id=tc["id"])
@@ -266,7 +386,19 @@ def _dedupe_citations(cites: list[Citation]) -> list[Citation]:
 
 
 def synthesize_node(state: TriageState) -> dict[str, Any]:
-    """Assemble the Disposition and enforce the absolute red-flag override."""
+    """Assemble the Disposition and enforce the absolute red-flag override.
+
+    Traced as `agent.synthesize`. This is the span worth reading: it records the
+    acuity the LLM reasoned to, the acuity actually returned, and which
+    deterministic gate accounts for the difference. A disposition can therefore
+    be explained from the trace alone, without re-running the case.
+    """
+    with span("agent.synthesize") as sp:
+        return _synthesize(state, sp)
+
+
+def _synthesize(state: TriageState, sp) -> dict[str, Any]:
+    """Deterministic disposition assembly; `sp` records each gate as it fires."""
     vitals: Vitals = state["vitals"]
     complaint: str = state["complaint"]
 
@@ -309,6 +441,23 @@ def synthesize_node(state: TriageState) -> dict[str, Any]:
         escalation = None
 
     reasoned_acuity = _clamp_acuity(reasoned_acuity)
+    # Snapshot the model's own answer before any deterministic gate touches it.
+    # triage.acuity_delta below is measured against this, so the attribute and
+    # the delta always refer to the same number.
+    llm_reasoned_acuity = reasoned_acuity
+    set_attributes(
+        sp,
+        **{
+            "triage.reasoned_acuity": llm_reasoned_acuity,
+            "triage.llm_finalized": finalize is not None,
+            "triage.gate.iteration_cap": hit_cap,
+            "triage.iterations": state["iterations"],
+            "triage.score.news2": scores.news2,
+            "triage.score.qsofa": scores.qsofa,
+            "triage.citation_count": len(citations),
+            "triage.redflag_count": len(fired),
+        },
+    )
 
     # Deterministic input-quality guard (Theme 1 adversarial robustness). Like
     # the red-flag recompute above, it runs unconditionally so its effect never
@@ -326,6 +475,14 @@ def synthesize_node(state: TriageState) -> dict[str, Any]:
     if sanity.warnings:
         warning_text = " ".join(sanity.warnings)
         escalation = f"{escalation} {warning_text}".strip() if escalation else warning_text
+    set_attributes(
+        sp,
+        **{
+            "triage.gate.insufficient_data": sanity.insufficient_data,
+            "triage.gate.implausible_input": sanity.implausible,
+            "triage.sanity_warning_count": len(sanity.warnings),
+        },
+    )
 
     # The override: lower number = higher acuity. A fired flag pins the floor.
     final_acuity = reasoned_acuity
@@ -348,12 +505,14 @@ def synthesize_node(state: TriageState) -> dict[str, Any]:
     # mandates an escalated response per RCP guidance. Enforced deterministically
     # like the red-flag override; it can only raise urgency, never lower it.
     previous_vitals = state.get("previous_vitals")
+    deterioration_applied = False
     if previous_vitals is not None:
         trend = news2_trend(previous_vitals, vitals)
         if trend.worsening:
             trend_floor = 2 if trend.current_band == News2RiskBand.HIGH else 3
             if trend_floor < final_acuity:
                 final_acuity = trend_floor
+                deterioration_applied = True
                 label = None  # regenerate so the label matches the new acuity
             trend_note = f"Deterioration: {trend.note}"
             escalation = f"{escalation} {trend_note}".strip() if escalation else trend_note
@@ -368,7 +527,8 @@ def synthesize_node(state: TriageState) -> dict[str, Any]:
     # disposition must not sit at a low-urgency acuity. Round up one level toward
     # more urgent, never below 1. Enforced deterministically so it does not
     # depend on the LLM having followed the instruction.
-    if confidence == Confidence.LOW and final_acuity > 1:
+    low_confidence_bump = confidence == Confidence.LOW and final_acuity > 1
+    if low_confidence_bump:
         bumped = final_acuity - 1
         up_note = f"Low confidence: acuity raised from {final_acuity} to {bumped} on uncertainty."
         escalation = f"{escalation} {up_note}".strip() if escalation else up_note
@@ -379,6 +539,23 @@ def synthesize_node(state: TriageState) -> dict[str, Any]:
         label = acuity_label(final_acuity)
     if not rationale:
         rationale = _auto_rationale(scores, fired, citations)
+
+    set_attributes(
+        sp,
+        **{
+            "triage.acuity": final_acuity,
+            "triage.confidence": confidence.value,
+            "triage.gate.redflag_override": override_applied,
+            "triage.gate.deterioration_floor": deterioration_applied,
+            "triage.gate.low_confidence_bump": low_confidence_bump,
+            # The single number an operator scans for: how far the deterministic
+            # gates moved the model's answer, and in which direction. Positive
+            # means the gates escalated; it is never negative by construction.
+            "triage.acuity_delta": llm_reasoned_acuity - final_acuity,
+        },
+    )
+    if capture_content():
+        set_attributes(sp, **{"triage.rationale": rationale[:2000]})
 
     disposition = Disposition(
         acuity=final_acuity,
@@ -490,6 +667,38 @@ def build_graph(chat_model=None):
     return graph.compile()
 
 
+def triage_root_span(complaint: str, history: PatientHistory, source: str):
+    """Open the per-case root span. Shared by the CLI, the API and the benchmark.
+
+    Age and sex are recorded because they are benchmark strata and carry no
+    identity on their own; the complaint text follows OTEL_CAPTURE_CONTENT.
+    """
+    return span(
+        "triage.run",
+        **{
+            "triage.source": source,
+            "triage.complaint_length": len(complaint),
+            "triage.patient.age": history.age,
+            "triage.patient.sex": _enum_value(history.sex),
+            **({"triage.complaint": complaint[:500]} if capture_content() else {}),
+        },
+    )
+
+
+def annotate_disposition(sp, disposition: Disposition) -> None:
+    """Copy the outcome onto a root span once the graph has finished."""
+    set_attributes(
+        sp,
+        **{
+            "triage.acuity": disposition.acuity,
+            "triage.confidence": disposition.confidence.value,
+            "triage.redflag_count": len(disposition.red_flags),
+            "triage.citation_count": len(disposition.citations),
+            "triage.reasoning_step_count": len(disposition.reasoning_trace),
+        },
+    )
+
+
 def run_triage(
     complaint: str,
     vitals: Vitals,
@@ -499,7 +708,9 @@ def run_triage(
 ) -> Disposition:
     """Run a full triage and return the Disposition (synchronous)."""
     app = build_graph(chat_model)
-    final = app.invoke(initial_state(complaint, vitals, history, previous_vitals))
-    disposition = final["disposition"]
-    assert disposition is not None  # synthesize always sets it
-    return disposition
+    with triage_root_span(complaint, history, source="cli") as sp:
+        final = app.invoke(initial_state(complaint, vitals, history, previous_vitals))
+        disposition = final["disposition"]
+        assert disposition is not None  # synthesize always sets it
+        annotate_disposition(sp, disposition)
+        return disposition

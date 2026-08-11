@@ -22,6 +22,14 @@ langgraph
 langchain-core
 langchain-openai
 
+# Tracing. Pure-Python and small (no torch, no agent binary). The API package
+# hands back no-op tracers unless an SDK provider is installed at runtime, so
+# the default (tracing disabled) costs nothing — see backend/obs.py.
+opentelemetry-api
+opentelemetry-sdk
+opentelemetry-exporter-otlp-proto-http
+opentelemetry-instrumentation-fastapi
+
 # Dev / test / lint
 pytest
 ruff
