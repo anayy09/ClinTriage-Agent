@@ -159,6 +159,58 @@ All configuration is environment-driven; see `.env.example`. Key variables:
 | `API_CORS_ORIGIN` | Allowed frontend origin(s), comma-separated |
 | `API_CORS_ORIGIN_REGEX` | Optional regex for ephemeral origins (e.g. Vercel previews) |
 | `AGENT_MAX_ITERATIONS` | Hard cap on the ReAct loop (default 8) |
+| `OTEL_TRACES_ENABLED` | Turn on OpenTelemetry tracing (default off) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP/HTTP collector base URL |
+| `OTEL_CAPTURE_CONTENT` | Attach clinical text to spans (default off) |
+
+## Observability
+
+The system is instrumented with **OpenTelemetry**. The reasoning trace in the UI
+answers *what did the agent tell the clinician*; the span tree answers *why did this
+case take 40 seconds, which tool failed, and which gate moved the acuity*.
+
+Tracing is **off by default and free when off** — with no SDK provider installed the
+OTel API returns no-op tracers, so there is no exporter, no background thread and no
+behaviour change. Turn it on with any OTLP receiver (OTel Collector, Jaeger, Tempo,
+Honeycomb, Langfuse's OTLP endpoint):
+
+```bash
+OTEL_TRACES_ENABLED=1 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 \
+  uvicorn backend.api.main:app
+
+# or see the span tree for one case, no collector needed:
+OTEL_TRACES_ENABLED=1 python -m backend.agent.run --vignette data/vignettes/sepsis_01.json
+```
+
+One run is one trace:
+
+```
+triage.run                         source, complaint length, age/sex, final acuity
+├─ chat gpt-oss-120b               gen_ai.* semconv: model, token counts, tools requested
+├─ tool news2_score                score value and risk band
+├─ tool redflag_detect             which flags fired, forced acuity
+├─ tool guideline_retrieve         chunk count, cited sources, top relevance
+├─ chat gpt-oss-120b
+└─ agent.synthesize                reasoned acuity -> final acuity, and which gate moved it
+```
+
+`agent.synthesize` is the span worth reading. It records the acuity the model reasoned
+to, the acuity actually returned, and a boolean per deterministic gate
+(`triage.gate.redflag_override`, `.deterioration_floor`, `.low_confidence_bump`,
+`.iteration_cap`, `.insufficient_data`), plus `triage.acuity_delta` — how far the gates
+moved the model's answer. By construction that delta is never negative: the gates only
+escalate. A disposition can be explained from its trace without re-running the case.
+
+Benchmark runs are traced too, one root span per case tagged with the case id, expected
+acuity and `benchmark.under_triage`. Filtering on that boolean pulls up the full span
+tree for exactly the cases that failed the gate.
+
+**Clinical content is opt-in.** Spans carry structure and numbers by default — acuity,
+scores, token counts, which flags fired — never the presenting complaint, the vitals
+values, the retrieved guideline text or the model's prose, because a trace backend is a
+separate system with its own retention and access model. `OTEL_CAPTURE_CONTENT=1`
+attaches that text; it is safe for this project's synthetic vignettes and should be a
+deliberate decision anywhere else.
 
 ## Tests
 
@@ -173,6 +225,11 @@ tests. The override test proves the LLM cannot downgrade a fired red flag. The s
 also covers adversarial inputs (unit confusion, contradictory and out-of-range
 vitals, missing-data abstention), the NEWS2 trend floor, the benchmark dataset's
 labeling invariants, and the metrics and faithfulness-audit modules.
+
+The tracing tests run against an in-memory span exporter, so the span tree is asserted
+without a collector: that a run produces exactly one trace with no orphaned spans, that
+`agent.synthesize` reports the right gate when the red-flag override fires, and that the
+default configuration keeps clinical text out of span attributes.
 
 CI (`.github/workflows/ci.yml`) runs the linters and the hermetic suite on every
 push and PR, then, when LLM endpoint secrets are configured, runs the full labeled

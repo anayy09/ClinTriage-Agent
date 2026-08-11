@@ -13,12 +13,19 @@ from pydantic import BaseModel
 
 from backend.api.routes import router as triage_router
 from backend.config import get_settings
+from backend.obs import instrument_fastapi, setup_tracing
 
 app = FastAPI(
     title="ClinTriage Agent API",
     version="0.1.0",
     description="Clinical intake-triage decision support. Research artifact, not a medical device.",
 )
+
+# Tracing before anything else so startup itself can be traced. A no-op unless
+# OTEL_TRACES_ENABLED is set; /health is excluded so uptime pings do not
+# dominate the trace volume.
+setup_tracing()
+instrument_fastapi(app)
 
 # CORS for the Next.js frontend origin (Phase 6). Settings load here, which
 # also surfaces any missing required env var at startup.
